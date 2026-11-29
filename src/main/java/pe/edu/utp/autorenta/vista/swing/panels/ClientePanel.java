@@ -1,8 +1,4 @@
 
-/*
- * Gestión de clientes de AutoRenta Express.
- */
-
 package pe.edu.utp.autorenta.vista.swing.panels;
 
 // @author Marlee Lucero Romero Pequeña
@@ -28,6 +24,7 @@ public class ClientePanel extends JPanel {
     private DefaultTableModel modeloTabla;
 
     private JButton btnAgregar;
+    private JButton btnModificar;
     private JButton btnEliminar;
     private JButton btnLimpiar;
 
@@ -95,11 +92,15 @@ public class ClientePanel extends JPanel {
         panelBotones.setBackground(ConfiguracionApp.COLOR_FONDO);
 
         btnAgregar = new JButton("Agregar");
+        btnModificar = new JButton("Modificar");
         btnEliminar = new JButton("Eliminar");
         btnLimpiar = new JButton("Limpiar");
 
         btnAgregar.setBackground(ConfiguracionApp.COLOR_PRIMARIO);
         btnAgregar.setForeground(Color.WHITE);
+
+        btnModificar.setBackground(ConfiguracionApp.COLOR_EXITO);
+        btnModificar.setForeground(Color.WHITE);
 
         btnEliminar.setBackground(ConfiguracionApp.COLOR_ERROR);
         btnEliminar.setForeground(Color.WHITE);
@@ -108,18 +109,22 @@ public class ClientePanel extends JPanel {
         btnLimpiar.setForeground(Color.WHITE);
 
         btnAgregar.setFocusPainted(false);
+        btnModificar.setFocusPainted(false);
         btnEliminar.setFocusPainted(false);
         btnLimpiar.setFocusPainted(false);
 
         btnAgregar.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        btnModificar.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnEliminar.setCursor(new Cursor(Cursor.HAND_CURSOR));
         btnLimpiar.setCursor(new Cursor(Cursor.HAND_CURSOR));
 
         btnAgregar.addActionListener(e -> agregarCliente());
+        btnModificar.addActionListener(e -> modificarCliente());
         btnEliminar.addActionListener(e -> eliminarCliente());
         btnLimpiar.addActionListener(e -> limpiarCampos());
 
         panelBotones.add(btnAgregar);
+        panelBotones.add(btnModificar);
         panelBotones.add(btnEliminar);
         panelBotones.add(btnLimpiar);
 
@@ -156,7 +161,14 @@ public class ClientePanel extends JPanel {
 
         tablaClientes.getTableHeader().setReorderingAllowed(false);
 
-        // Ocultar el ID sin eliminarlo del modelo.
+        // CARGAR LOS DATOS DEL CLIENTE AL SELECCIONAR UNA FILA
+        tablaClientes.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                cargarClienteSeleccionado();
+            }
+        });
+
+        // OCULTAR ID SIN ELIMINARLO DEL MODELO
         tablaClientes.removeColumn(
                 tablaClientes.getColumnModel().getColumn(0)
         );
@@ -171,28 +183,14 @@ public class ClientePanel extends JPanel {
         add(scroll, BorderLayout.CENTER);
     }
 
-    // AGREGAR CLIENTE A LA BASE DE DATOS
+    // AGREGAR CLIENTE
     private void agregarCliente() {
 
         String nombre = txtNombre.getText().trim();
         String dni = txtDni.getText().trim();
         String telefono = txtTelefono.getText().trim();
 
-        if (!Validador.esTextoValido(nombre)) {
-            mostrarMensaje("Ingrese el nombre del cliente.");
-            txtNombre.requestFocus();
-            return;
-        }
-
-        if (!Validador.esDniValido(dni)) {
-            mostrarMensaje("El DNI debe tener exactamente 8 dígitos.");
-            txtDni.requestFocus();
-            return;
-        }
-
-        if (!Validador.esTelefonoValido(telefono)) {
-            mostrarMensaje("Ingrese un teléfono válido de 9 a 15 dígitos.");
-            txtTelefono.requestFocus();
+        if (!validarDatos(nombre, dni, telefono)) {
             return;
         }
 
@@ -218,6 +216,94 @@ public class ClientePanel extends JPanel {
         }
     }
 
+    // MODIFICAR CLIENTE
+    private void modificarCliente() {
+
+        int filaSeleccionada = tablaClientes.getSelectedRow();
+
+        if (filaSeleccionada == -1) {
+            mostrarMensaje("Seleccione un cliente de la tabla.");
+            return;
+        }
+
+        String nombre = txtNombre.getText().trim();
+        String dni = txtDni.getText().trim();
+        String telefono = txtTelefono.getText().trim();
+
+        if (!validarDatos(nombre, dni, telefono)) {
+            return;
+        }
+
+        int filaModelo = tablaClientes.convertRowIndexToModel(
+                filaSeleccionada
+        );
+
+        int idCliente = Integer.parseInt(
+                modeloTabla.getValueAt(filaModelo, 0).toString()
+        );
+
+        try {
+            // Verificar que el DNI no pertenezca a otro cliente.
+            java.util.Optional<Cliente> clienteExistente =
+                    clienteDAO.buscarPorDni(dni);
+
+            if (clienteExistente.isPresent()
+                    && clienteExistente.get().getIdCliente() != idCliente) {
+
+                mostrarMensaje("El DNI ingresado pertenece a otro cliente.");
+                txtDni.requestFocus();
+                return;
+            }
+
+            Cliente cliente = new Cliente(
+                    idCliente,
+                    nombre,
+                    dni,
+                    telefono
+            );
+
+            clienteDAO.actualizar(cliente);
+
+            cargarClientes();
+
+            mostrarMensaje("Cliente modificado correctamente.");
+
+            limpiarCampos();
+
+        } catch (RuntimeException ex) {
+            mostrarError("No se pudo modificar el cliente.", ex);
+        }
+    }
+
+    // VALIDAR DATOS DEL FORMULARIO
+    private boolean validarDatos(
+            String nombre,
+            String dni,
+            String telefono) {
+
+        if (!Validador.esTextoValido(nombre)) {
+            mostrarMensaje("Ingrese el nombre del cliente.");
+            txtNombre.requestFocus();
+            return false;
+        }
+
+        if (!Validador.esDniValido(dni)) {
+            mostrarMensaje("El DNI debe tener exactamente 8 dígitos.");
+            txtDni.requestFocus();
+            return false;
+        }
+
+        if (!Validador.esTelefonoValido(telefono)) {
+            mostrarMensaje(
+                    "Ingrese un teléfono válido de 9 a 15 dígitos."
+            );
+            txtTelefono.requestFocus();
+            return false;
+        }
+
+        return true;
+    }
+
     // CARGAR CLIENTES DESDE SQLITE
     private void cargarClientes() {
 
@@ -239,7 +325,33 @@ public class ClientePanel extends JPanel {
         }
     }
 
-    // ELIMINAR CLIENTE DE LA BASE DE DATOS
+    // CARGAR DATOS AL SELECCIONAR UN CLIENTE
+    private void cargarClienteSeleccionado() {
+
+        int filaSeleccionada = tablaClientes.getSelectedRow();
+
+        if (filaSeleccionada == -1) {
+            return;
+        }
+
+        int filaModelo = tablaClientes.convertRowIndexToModel(
+                filaSeleccionada
+        );
+
+        txtNombre.setText(
+                modeloTabla.getValueAt(filaModelo, 1).toString()
+        );
+
+        txtDni.setText(
+                modeloTabla.getValueAt(filaModelo, 2).toString()
+        );
+
+        txtTelefono.setText(
+                modeloTabla.getValueAt(filaModelo, 3).toString()
+        );
+    }
+
+    // ELIMINAR CLIENTE
     private void eliminarCliente() {
 
         int filaSeleccionada = tablaClientes.getSelectedRow();
@@ -274,6 +386,8 @@ public class ClientePanel extends JPanel {
 
                 mostrarMensaje("Cliente eliminado correctamente.");
 
+                limpiarCampos();
+
             } catch (RuntimeException ex) {
                 mostrarError(
                         "No se pudo eliminar el cliente. "
@@ -286,6 +400,8 @@ public class ClientePanel extends JPanel {
 
     // LIMPIAR CAMPOS
     public void limpiarCampos() {
+
+        tablaClientes.clearSelection();
 
         txtNombre.setText("");
         txtDni.setText("");
