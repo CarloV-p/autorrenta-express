@@ -16,21 +16,23 @@ import pe.edu.utp.autorenta.patrones.comportamiento.strategy.AlquilerMensualCorp
 import pe.edu.utp.autorenta.patrones.comportamiento.strategy.EstrategiaCobro;
 import pe.edu.utp.autorenta.patrones.comportamiento.strategy.KilometrajeLibre;
 import pe.edu.utp.autorenta.patrones.comportamiento.strategy.TarifaPorDia;
+import pe.edu.utp.autorenta.patrones.estructural.decorator.ConductorAdicionalDecorator;
+import pe.edu.utp.autorenta.patrones.estructural.decorator.GPSDecorator;
+import pe.edu.utp.autorenta.patrones.estructural.decorator.SeguroTodoRiesgoDecorator;
+import pe.edu.utp.autorenta.patrones.estructural.decorator.SillaBebeDecorator;
+import pe.edu.utp.autorenta.patrones.estructural.decorator.TarifaBase;
+import pe.edu.utp.autorenta.patrones.estructural.decorator.TarifaComponent;
 
-// Patrón GoF: Contexto del patrón Strategy para seleccionar y ejecutar algoritmos de cobro
-// Principios SOLID: SRP (cálculo de tarifas y cotizaciones), OCP y DIP (trabaja con la interfaz EstrategiaCobro)
-// GRASP: Experto en Información, Creador (crea objetos Cotizacion) y Alta Cohesión
+// Patrón GoF: Contexto de Strategy integrado con el patrón Decorator para coberturas adicionales
+// Principios SOLID: SRP (cálculo de tarifas y cotizaciones), OCP y DIP (opera sobre EstrategiaCobro y TarifaComponent)
+// GRASP: Experto en Información, Creador (Cotizacion) y Alta Cohesión
 // Autor: Chamorro Casani Oscar Gonzalo
 public class TarifaService {
 
     private final Map<TipoCobro, EstrategiaCobro> estrategias;
-    private EstrategiaCobro estrategiaActual;
     private final PoliticaDeposito politicaDeposito;
 
-    public TarifaService() {
-        this(PoliticaDeposito.porDefecto());
-    }
-
+    // Recibe la política central administrada por GestorCentralFlota (DIP y fuente única de parámetros)
     public TarifaService(PoliticaDeposito politicaDeposito) {
         if (politicaDeposito == null) {
             throw new DatosInvalidosException("La política de depósito no puede ser nula.");
@@ -38,12 +40,6 @@ public class TarifaService {
         this.politicaDeposito = politicaDeposito;
         this.estrategias = new EnumMap<>(TipoCobro.class);
         registrarEstrategiasPorDefecto();
-        this.estrategiaActual = this.estrategias.get(TipoCobro.POR_DIA);
-    }
-
-    public TarifaService(EstrategiaCobro estrategiaInicial, PoliticaDeposito politicaDeposito) {
-        this(politicaDeposito);
-        setEstrategia(estrategiaInicial);
     }
 
     private void registrarEstrategiasPorDefecto() {
@@ -60,14 +56,7 @@ public class TarifaService {
         estrategias.put(tipoCobro, estrategia);
     }
 
-    public final void setEstrategia(EstrategiaCobro estrategia) {
-        if (estrategia == null) {
-            throw new DatosInvalidosException("La estrategia de cobro no puede ser nula.");
-        }
-        this.estrategiaActual = estrategia;
-    }
-
-    // Selecciona dinámicamente la estrategia según el enum TipoCobro
+    // Selecciona la estrategia sin mutar estado interno del servicio
     public EstrategiaCobro seleccionarEstrategia(TipoCobro tipoCobro) {
         if (tipoCobro == null) {
             throw new DatosInvalidosException("El tipo de cobro es obligatorio.");
@@ -76,7 +65,6 @@ public class TarifaService {
         if (seleccionada == null) {
             throw new DatosInvalidosException("No existe una estrategia registrada para el tipo de cobro: " + tipoCobro);
         }
-        this.estrategiaActual = seleccionada;
         return seleccionada;
     }
 
@@ -85,19 +73,28 @@ public class TarifaService {
         return estrategia.calcularTarifa(vehiculo, dias);
     }
 
-    // Suma el costo de todas las coberturas o extras seleccionados
-    public double calcularCostoCoberturas(List<CoberturaSeguro> coberturas, int dias) {
+    // Integra Strategy + Decorator: envuelve el monto base con los decoradores correspondientes a cada cobertura
+    public TarifaComponent construirTarifaDecorada(double montoBase, List<CoberturaSeguro> coberturas, int dias) {
+        TarifaComponent tarifa = new TarifaBase(montoBase);
         if (coberturas == null || coberturas.isEmpty()) {
-            return 0.0;
+            return tarifa;
         }
         int diasEfectivos = Math.max(1, dias);
-        double totalCoberturas = 0.0;
         for (CoberturaSeguro cobertura : coberturas) {
             if (cobertura != null) {
-                totalCoberturas += cobertura.calcularCosto(diasEfectivos);
+                tarifa = switch (cobertura.getTipo()) {
+                    case TODO_RIESGO -> new SeguroTodoRiesgoDecorator(tarifa, cobertura, diasEfectivos);
+                    case GPS -> new GPSDecorator(tarifa, cobertura, diasEfectivos);
+                    case SILLA_BEBE -> new SillaBebeDecorator(tarifa, cobertura, diasEfectivos);
+                    case CONDUCTOR_ADICIONAL -> new ConductorAdicionalDecorator(tarifa, cobertura, diasEfectivos);
+                };
             }
         }
-        return totalCoberturas;
+        return tarifa;
+    }
+
+    public double calcularCostoCoberturas(List<CoberturaSeguro> coberturas, int dias) {
+        return construirTarifaDecorada(0.0, coberturas, dias).calcularTarifa();
     }
 
     public double calcularMontoTotal(Vehiculo vehiculo, LocalDate fechaInicio, LocalDate fechaFin,
@@ -105,25 +102,36 @@ public class TarifaService {
         validarFechas(fechaInicio, fechaFin);
         int dias = calcularDias(fechaInicio, fechaFin);
         double montoEstrategia = calcularTarifaBase(vehiculo, dias, tipoCobro);
-        double montoCoberturas = calcularCostoCoberturas(coberturas, dias);
-        return montoEstrategia + montoCoberturas;
+        return construirTarifaDecorada(montoEstrategia, coberturas, dias).calcularTarifa();
     }
 
-    // Calcula el total del contrato incluyendo estrategia, excesos de km y coberturas
+    // Calcula el monto final aplicando Strategy para el cobro base/exceso y Decorator para las coberturas
     public double calcularMontoContrato(ContratoAlquiler contrato) {
         if (contrato == null) {
             throw new DatosInvalidosException("El contrato no puede ser nulo.");
         }
         EstrategiaCobro estrategia = seleccionarEstrategia(contrato.getTipoCobro());
         double montoEstrategia = estrategia.calcularTarifa(contrato);
-        double montoCoberturas = calcularCostoCoberturas(contrato.getCoberturas(), contrato.getDiasAlquiler());
-        double montoTotal = montoEstrategia + montoCoberturas;
+        TarifaComponent tarifaFinal = construirTarifaDecorada(
+                montoEstrategia, contrato.getCoberturas(), contrato.getDiasAlquiler());
+        double montoTotal = tarifaFinal.calcularTarifa();
 
         contrato.setMontoTotal(montoTotal);
         if (contrato.getDepositoGarantia() <= 0) {
             contrato.setDepositoGarantia(calcularDepositoGarantia(montoTotal));
         }
         return montoTotal;
+    }
+
+    // Devuelve la descripción acumulada generada por la cadena Decorator
+    public String obtenerDetalleTarifa(ContratoAlquiler contrato) {
+        if (contrato == null) {
+            throw new DatosInvalidosException("El contrato no puede ser nulo.");
+        }
+        EstrategiaCobro estrategia = seleccionarEstrategia(contrato.getTipoCobro());
+        double montoEstrategia = estrategia.calcularTarifa(contrato);
+        return construirTarifaDecorada(
+                montoEstrategia, contrato.getCoberturas(), contrato.getDiasAlquiler()).getDescripcion();
     }
 
     public double calcularDepositoGarantia(double montoEstimado) {
@@ -148,10 +156,6 @@ public class TarifaService {
 
     private int calcularDias(LocalDate inicio, LocalDate fin) {
         return (int) Math.max(1, ChronoUnit.DAYS.between(inicio, fin));
-    }
-
-    public EstrategiaCobro getEstrategiaActual() {
-        return estrategiaActual;
     }
 
     public PoliticaDeposito getPoliticaDeposito() {
