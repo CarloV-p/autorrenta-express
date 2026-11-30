@@ -4,29 +4,20 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import pe.edu.utp.autorenta.application.service.MantenimientoService;
-import pe.edu.utp.autorenta.config.ConexionBD;
 import pe.edu.utp.autorenta.domain.enums.TipoMantenimiento;
 import pe.edu.utp.autorenta.domain.exception.DatosInvalidosException;
 import pe.edu.utp.autorenta.domain.model.AlertaMantenimiento;
 import pe.edu.utp.autorenta.domain.model.Mantenimiento;
 import pe.edu.utp.autorenta.patrones.comportamiento.observer.ObservadorMantenimiento;
 import pe.edu.utp.autorenta.persistence.dao.AlertaMantenimientoDAO;
-import pe.edu.utp.autorenta.persistence.dao.impl.AlertaMantenimientoDAOImpl;
 
 // Patrón GRASP: Controlador (Coordina el módulo de mantenimientos y alertas para la vista Swing)
-// Principios SOLID: SRP y DIP (recibe MantenimientoService y AlertaMantenimientoDAO)
+// Principios SOLID: SRP y DIP (inyección exclusiva por constructor)
 // Autor: Chamorro Casani Oscar Gonzalo
 public class MantenimientoController {
 
     private final MantenimientoService mantenimientoService;
     private final AlertaMantenimientoDAO alertaMantenimientoDAO;
-
-    public MantenimientoController() {
-        ConexionBD conexion = new ConexionBD();
-        conexion.inicializarEsquema();
-        this.alertaMantenimientoDAO = new AlertaMantenimientoDAOImpl(conexion);
-        this.mantenimientoService = new MantenimientoService(conexion);
-    }
 
     public MantenimientoController(MantenimientoService mantenimientoService,
                                    AlertaMantenimientoDAO alertaMantenimientoDAO) {
@@ -52,6 +43,10 @@ public class MantenimientoController {
 
     public void finalizarMantenimiento(int idMantenimiento) {
         mantenimientoService.finalizarMantenimiento(idMantenimiento);
+    }
+
+    public void eliminarMantenimiento(int idMantenimiento) {
+        mantenimientoService.eliminarMantenimiento(idMantenimiento);
     }
 
     public List<Mantenimiento> listarHistorialMantenimientos() {
@@ -83,9 +78,5 @@ public class MantenimientoController {
 
     public void agregarObservadorMantenimiento(ObservadorMantenimiento observador) {
         mantenimientoService.agregarObservador(observador);
-    }
-
-    public MantenimientoService getMantenimientoService() {
-        return mantenimientoService;
     }
 }
