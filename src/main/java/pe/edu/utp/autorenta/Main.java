@@ -23,9 +23,16 @@ import pe.edu.utp.autorenta.application.service.AutenticacionService;
 import pe.edu.utp.autorenta.application.service.ClienteService;
 import pe.edu.utp.autorenta.application.service.CoberturaService;
 import pe.edu.utp.autorenta.application.service.ConductorService;
+import pe.edu.utp.autorenta.application.service.ContratoService;
 import pe.edu.utp.autorenta.application.service.MantenimientoService;
+import pe.edu.utp.autorenta.application.service.PagoService;
+import pe.edu.utp.autorenta.application.service.TarifaService;
+import pe.edu.utp.autorenta.application.service.ValidacionLicenciaService;
+import pe.edu.utp.autorenta.application.service.VehiculoService;
 
 import pe.edu.utp.autorenta.config.ConexionBD;
+
+import pe.edu.utp.autorenta.domain.model.PoliticaDeposito;
 
 import pe.edu.utp.autorenta.persistence.dao.UsuarioDAO;
 import pe.edu.utp.autorenta.persistence.dao.VehiculoDAO;
@@ -34,6 +41,8 @@ import pe.edu.utp.autorenta.persistence.dao.AlertaMantenimientoDAO;
 import pe.edu.utp.autorenta.persistence.dao.ClienteDAO;
 import pe.edu.utp.autorenta.persistence.dao.CoberturaDAO;
 import pe.edu.utp.autorenta.persistence.dao.ConductorDAO;
+import pe.edu.utp.autorenta.persistence.dao.ContratoDAO;
+import pe.edu.utp.autorenta.persistence.dao.PagoDAO;
 
 import pe.edu.utp.autorenta.persistence.dao.impl.UsuarioDAOImpl;
 import pe.edu.utp.autorenta.persistence.dao.impl.VehiculoDAOImpl;
@@ -42,6 +51,12 @@ import pe.edu.utp.autorenta.persistence.dao.impl.AlertaMantenimientoDAOImpl;
 import pe.edu.utp.autorenta.persistence.dao.impl.ClienteDAOImpl;
 import pe.edu.utp.autorenta.persistence.dao.impl.CoberturaDAOImpl;
 import pe.edu.utp.autorenta.persistence.dao.impl.ConductorDAOImpl;
+import pe.edu.utp.autorenta.persistence.dao.impl.ContratoDAOImpl;
+import pe.edu.utp.autorenta.persistence.dao.impl.PagoDAOImpl;
+
+import pe.edu.utp.autorenta.patrones.estructural.adapter.ReniecLicenciaAdapter;
+import pe.edu.utp.autorenta.patrones.estructural.adapter.ValidadorLicencia;
+import pe.edu.utp.autorenta.patrones.comportamiento.observer.AlertaMantenimientoObserver;
 
 import pe.edu.utp.autorenta.vista.swing.LoginFrame;
 import pe.edu.utp.autorenta.vista.swing.MainFrame;
@@ -55,48 +70,31 @@ public class Main {
     private static void iniciarAplicacion() {
 
         try {
-
-            // Una única conexión compartida por los componentes.
+            // Inicializar la base de datos.
             ConexionBD conexion = new ConexionBD();
             conexion.inicializarEsquema();
 
+            // Política compartida por los servicios.
+            PoliticaDeposito politicaDeposito =
+                    PoliticaDeposito.porDefecto();
+
             // AUTENTICACIÓN
-            UsuarioDAO usuarioDAO = new UsuarioDAOImpl(conexion);
+            UsuarioDAO usuarioDAO =
+                    new UsuarioDAOImpl(conexion);
 
             AutenticacionService autenticacionService =
                     new AutenticacionService(usuarioDAO);
 
             // VEHÍCULOS
-            VehiculoDAO vehiculoDAO = new VehiculoDAOImpl(conexion);
+            VehiculoDAO vehiculoDAO =
+                    new VehiculoDAOImpl(conexion);
 
-            // MANTENIMIENTO
-            MantenimientoDAO mantenimientoDAO =
-                    new MantenimientoDAOImpl(conexion);
-
-            AlertaMantenimientoDAO alertaDAO =
-                    new AlertaMantenimientoDAOImpl(conexion);
-
-            MantenimientoService mantenimientoService =
-                    new MantenimientoService(
-                            mantenimientoDAO,
-                            vehiculoDAO,
-                            alertaDAO
-                    );
-
-            MantenimientoController mantenimientoController =
-                    new MantenimientoController(
-                            mantenimientoService,
-                            alertaDAO
-                    );
-
-            VehiculoController vehiculoController =
-                    new VehiculoController(
-                            vehiculoDAO,
-                            mantenimientoService
-                    );
+            VehiculoService vehiculoService =
+                    new VehiculoService(vehiculoDAO);
 
             // CLIENTES
-            ClienteDAO clienteDAO = new ClienteDAOImpl(conexion);
+            ClienteDAO clienteDAO =
+                    new ClienteDAOImpl(conexion);
 
             ClienteService clienteService =
                     new ClienteService(clienteDAO);
@@ -127,14 +125,98 @@ public class Main {
             CoberturaController coberturaController =
                     new CoberturaController(coberturaService);
 
-            // ALQUILERES
+            // CONTRATOS
+            ContratoDAO contratoDAO =
+                    new ContratoDAOImpl(
+                            conexion,
+                            clienteDAO,
+                            vehiculoDAO,
+                            conductorDAO,
+                            coberturaDAO
+                    );
+
+            ContratoService contratoService =
+                    new ContratoService(
+                            contratoDAO,
+                            vehiculoDAO
+                    );
+
+            // PAGOS
+            PagoDAO pagoDAO =
+                    new PagoDAOImpl(conexion);
+
+            PagoService pagoService =
+                    new PagoService(
+                            pagoDAO,
+                            contratoDAO
+                    );
+
+            // TARIFAS
+            TarifaService tarifaService =
+                    new TarifaService(politicaDeposito);
+
+            // VALIDACIÓN DE LICENCIAS
+            ValidadorLicencia validadorLicencia =
+                    new ReniecLicenciaAdapter();
+
+            ValidacionLicenciaService validacionLicenciaService =
+                    new ValidacionLicenciaService(
+                            validadorLicencia
+                    );
+
+            // MANTENIMIENTO
+            MantenimientoDAO mantenimientoDAO =
+                    new MantenimientoDAOImpl(conexion);
+
+            AlertaMantenimientoDAO alertaDAO =
+                    new AlertaMantenimientoDAOImpl(conexion);
+
+            MantenimientoService mantenimientoService =
+                    new MantenimientoService(
+                            mantenimientoDAO,
+                            vehiculoDAO,
+                            vehiculoService,
+                            alertaDAO,
+                            politicaDeposito
+                    );
+
+            // Registrar el observador de alertas.
+            mantenimientoService.agregarObservador(
+                    new AlertaMantenimientoObserver(alertaDAO)
+            );
+
+            MantenimientoController mantenimientoController =
+                    new MantenimientoController(
+                            mantenimientoService,
+                            alertaDAO
+                    );
+
+            // CONTROLADOR DE VEHÍCULOS
+            VehiculoController vehiculoController =
+                    new VehiculoController(
+                            vehiculoService,
+                            mantenimientoService
+                    );
+
+            // FACHADA PRINCIPAL DE ALQUILERES
             RentaVehiculoFacade rentaFacade =
-                    new RentaVehiculoFacade(conexion);
+                    new RentaVehiculoFacade(
+                            contratoService,
+                            vehiculoService,
+                            clienteService,
+                            conductorService,
+                            pagoService,
+                            validacionLicenciaService,
+                            tarifaService,
+                            mantenimientoService,
+                            contratoDAO,
+                            coberturaDAO
+                    );
 
             AlquilerController alquilerController =
                     new AlquilerController(
                             rentaFacade,
-                            rentaFacade.getTarifaService()
+                            tarifaService
                     );
 
             // INICIAR SESIÓN
@@ -149,7 +231,6 @@ public class Main {
             );
 
         } catch (RuntimeException ex) {
-
             JOptionPane.showMessageDialog(
                     null,
                     "No se pudo iniciar AutoRenta Express:\n"
@@ -180,14 +261,13 @@ public class Main {
                     || contrasena == null || contrasena.isBlank()) {
 
                 login.mostrarMensaje(
-                        "Ingrese su usuario y contraseña.",
+                        "Ingrese su usuario y contrasena.",
                         JOptionPane.WARNING_MESSAGE
                 );
                 return;
             }
 
             try {
-
                 var usuarioAutenticado =
                         autenticacionService.autenticar(
                                 nombreUsuario,
@@ -195,10 +275,9 @@ public class Main {
                         );
 
                 if (usuarioAutenticado.isEmpty()) {
-
                     login.mostrarMensaje(
-                            "Usuario o contraseña incorrectos, "
-                            + "o cuenta desactivada.",
+                            "Usuario o contrasena incorrectos, "
+                                    + "o cuenta desactivada.",
                             JOptionPane.ERROR_MESSAGE
                     );
 
@@ -209,7 +288,6 @@ public class Main {
                 var usuario = usuarioAutenticado.get();
 
                 if (usuario.getRol() == null) {
-
                     login.mostrarMensaje(
                             "El usuario no tiene un rol asignado.",
                             JOptionPane.ERROR_MESSAGE
@@ -219,7 +297,6 @@ public class Main {
                     return;
                 }
 
-                // Abrir la ventana principal.
                 MainFrame ventana = new MainFrame(
                         usuario.getNombreUsuario(),
                         usuario.getRol(),
@@ -244,7 +321,6 @@ public class Main {
                 login.dispose();
 
             } catch (RuntimeException ex) {
-
                 login.mostrarMensaje(
                         "Error al validar el acceso: "
                                 + ex.getMessage(),
