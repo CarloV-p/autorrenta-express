@@ -5,6 +5,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import pe.edu.utp.autorenta.domain.enums.TipoCobertura;
 import pe.edu.utp.autorenta.domain.enums.TipoCobro;
 import pe.edu.utp.autorenta.domain.exception.DatosInvalidosException;
 import pe.edu.utp.autorenta.domain.model.CoberturaSeguro;
@@ -24,12 +25,19 @@ import pe.edu.utp.autorenta.patrones.estructural.decorator.TarifaBase;
 import pe.edu.utp.autorenta.patrones.estructural.decorator.TarifaComponent;
 
 // Patrón GoF: Contexto de Strategy integrado con el patrón Decorator para coberturas adicionales
-// Principios SOLID: SRP (cálculo de tarifas y cotizaciones), OCP y DIP (opera sobre EstrategiaCobro y TarifaComponent)
+// Principios SOLID: SRP (cálculo de tarifas y cotizaciones), OCP (registro extensible de estrategias y decoradores) y DIP
 // GRASP: Experto en Información, Creador (Cotizacion) y Alta Cohesión
 // Autor: Chamorro Casani Oscar Gonzalo
 public class TarifaService {
 
+    // Interfaz funcional para registrar y aplicar decoradores sin usar switch (OCP)
+    @FunctionalInterface
+    public interface FabricaDecoradorTarifa {
+        TarifaComponent aplicar(TarifaComponent tarifa, CoberturaSeguro cobertura, int dias);
+    }
+
     private final Map<TipoCobro, EstrategiaCobro> estrategias;
+    private final Map<TipoCobertura, FabricaDecoradorTarifa> decoradores;
     private final PoliticaDeposito politicaDeposito;
 
     // Recibe la política central administrada por GestorCentralFlota (DIP y fuente única de parámetros)
@@ -39,7 +47,9 @@ public class TarifaService {
         }
         this.politicaDeposito = politicaDeposito;
         this.estrategias = new EnumMap<>(TipoCobro.class);
+        this.decoradores = new EnumMap<>(TipoCobertura.class);
         registrarEstrategiasPorDefecto();
+        registrarDecoradoresPorDefecto();
     }
 
     private void registrarEstrategiasPorDefecto() {
@@ -48,12 +58,27 @@ public class TarifaService {
         estrategias.put(TipoCobro.MENSUAL_CORPORATIVO, new AlquilerMensualCorporativo());
     }
 
+    private void registrarDecoradoresPorDefecto() {
+        decoradores.put(TipoCobertura.TODO_RIESGO, SeguroTodoRiesgoDecorator::new);
+        decoradores.put(TipoCobertura.GPS, GPSDecorator::new);
+        decoradores.put(TipoCobertura.SILLA_BEBE, SillaBebeDecorator::new);
+        decoradores.put(TipoCobertura.CONDUCTOR_ADICIONAL, ConductorAdicionalDecorator::new);
+    }
+
     // Permite registrar nuevas estrategias sin modificar el servicio (OCP)
     public final void registrarEstrategia(TipoCobro tipoCobro, EstrategiaCobro estrategia) {
         if (tipoCobro == null || estrategia == null) {
             throw new DatosInvalidosException("El tipo de cobro y la estrategia son obligatorios.");
         }
         estrategias.put(tipoCobro, estrategia);
+    }
+
+    // Permite registrar nuevos decoradores de cobertura sin modificar el servicio (OCP)
+    public final void registrarDecorador(TipoCobertura tipoCobertura, FabricaDecoradorTarifa fabricaDecorador) {
+        if (tipoCobertura == null || fabricaDecorador == null) {
+            throw new DatosInvalidosException("El tipo de cobertura y el decorador son obligatorios.");
+        }
+        decoradores.put(tipoCobertura, fabricaDecorador);
     }
 
     // Selecciona la estrategia sin mutar estado interno del servicio
@@ -73,7 +98,7 @@ public class TarifaService {
         return estrategia.calcularTarifa(vehiculo, dias);
     }
 
-    // Integra Strategy + Decorator: envuelve el monto base con los decoradores correspondientes a cada cobertura
+    // Integra Strategy + Decorator usando el registro extensible sin switch (OCP)
     public TarifaComponent construirTarifaDecorada(double montoBase, List<CoberturaSeguro> coberturas, int dias) {
         TarifaComponent tarifa = new TarifaBase(montoBase);
         if (coberturas == null || coberturas.isEmpty()) {
@@ -82,12 +107,12 @@ public class TarifaService {
         int diasEfectivos = Math.max(1, dias);
         for (CoberturaSeguro cobertura : coberturas) {
             if (cobertura != null) {
-                tarifa = switch (cobertura.getTipo()) {
-                    case TODO_RIESGO -> new SeguroTodoRiesgoDecorator(tarifa, cobertura, diasEfectivos);
-                    case GPS -> new GPSDecorator(tarifa, cobertura, diasEfectivos);
-                    case SILLA_BEBE -> new SillaBebeDecorator(tarifa, cobertura, diasEfectivos);
-                    case CONDUCTOR_ADICIONAL -> new ConductorAdicionalDecorator(tarifa, cobertura, diasEfectivos);
-                };
+                FabricaDecoradorTarifa fabrica = decoradores.get(cobertura.getTipo());
+                if (fabrica == null) {
+                    throw new DatosInvalidosException(
+                            "No existe un decorador registrado para la cobertura: " + cobertura.getTipo());
+                }
+                tarifa = fabrica.aplicar(tarifa, cobertura, diasEfectivos);
             }
         }
         return tarifa;

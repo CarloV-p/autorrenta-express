@@ -44,6 +44,10 @@ public class MantenimientoController {
     public void finalizarMantenimiento(int idMantenimiento) {
         mantenimientoService.finalizarMantenimiento(idMantenimiento);
     }
+    
+    public void actualizarMantenimiento(Mantenimiento mantenimiento) {
+        mantenimientoService.actualizarMantenimiento(mantenimiento);
+    }
 
     public void eliminarMantenimiento(int idMantenimiento) {
         mantenimientoService.eliminarMantenimiento(idMantenimiento);

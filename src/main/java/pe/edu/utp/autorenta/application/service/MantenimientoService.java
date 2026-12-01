@@ -151,6 +151,17 @@ public class MantenimientoService implements SujetoFlota {
                 .orElseThrow(() -> new DatosInvalidosException("No existe la orden de mantenimiento #" + idMantenimiento));
         finalizarMantenimiento(idMantenimiento, mantenimiento.getCosto(), mantenimiento.getDescripcion());
     }
+    
+    public void actualizarMantenimiento(Mantenimiento mantenimiento) {
+        if (mantenimiento == null || mantenimiento.getIdMantenimiento() <= 0) {
+            throw new DatosInvalidosException("Debe indicar una orden de mantenimiento válida para actualizar.");
+        }
+        if (mantenimiento.getEstado() == EstadoMantenimiento.FINALIZADO) {
+            finalizarMantenimiento(mantenimiento.getIdMantenimiento(), mantenimiento.getCosto(), mantenimiento.getDescripcion());
+            return;
+        }
+        mantenimientoDAO.actualizar(mantenimiento);
+    }
 
     public void eliminarMantenimiento(int idMantenimiento) {
         mantenimientoDAO.eliminar(idMantenimiento);
