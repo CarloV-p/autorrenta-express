@@ -3,13 +3,11 @@ package pe.edu.utp.autorenta.vista.swing.panels;
 
 // @author Marlee Lucero Romero Pequeña
 
+import pe.edu.utp.autorenta.application.controller.VehiculoController;
 import pe.edu.utp.autorenta.config.ConfiguracionApp;
-import pe.edu.utp.autorenta.config.ConexionBD;
 import pe.edu.utp.autorenta.domain.enums.TipoVehiculo;
 import pe.edu.utp.autorenta.domain.enums.EstadoVehiculo;
 import pe.edu.utp.autorenta.domain.model.Vehiculo;
-import pe.edu.utp.autorenta.persistence.dao.VehiculoDAO;
-import pe.edu.utp.autorenta.persistence.dao.impl.VehiculoDAOImpl;
 import pe.edu.utp.autorenta.util.Validador;
 
 import javax.swing.*;
@@ -33,21 +31,29 @@ public class VehiculoPanel extends JPanel {
     private DefaultTableModel modeloTabla;
 
     private JButton btnAgregar;
+    private JButton btnActualizar;
     private JButton btnEliminar;
     private JButton btnLimpiar;
 
-    private final VehiculoDAO vehiculoDAO;
+    private final VehiculoController vehiculoController;
 
-    public VehiculoPanel() {
-        this.vehiculoDAO = new VehiculoDAOImpl(new ConexionBD());
+    public VehiculoPanel(VehiculoController vehiculoController) {
+
+        if (vehiculoController == null) {
+            throw new IllegalArgumentException(
+                    "El VehiculoController no puede ser nulo."
+            );
+        }
+
+        this.vehiculoController = vehiculoController;
 
         configurarPanel();
         inicializarComponentes();
         cargarVehiculos();
     }
 
-    // Configuración general del panel.
     private void configurarPanel() {
+
         setLayout(new BorderLayout(10, 10));
         setBackground(ConfiguracionApp.COLOR_FONDO);
 
@@ -56,7 +62,6 @@ public class VehiculoPanel extends JPanel {
         ));
     }
 
-    // Inicialización de los componentes.
     private void inicializarComponentes() {
 
         JLabel lblTitulo = new JLabel("GESTIÓN DE VEHÍCULOS");
@@ -67,7 +72,7 @@ public class VehiculoPanel extends JPanel {
                 BorderFactory.createEmptyBorder(0, 0, 10, 0)
         );
 
-        // FORMULARIO.
+        // FORMULARIO
         JPanel panelFormulario = new JPanel(
                 new GridLayout(8, 2, 10, 10)
         );
@@ -77,9 +82,7 @@ public class VehiculoPanel extends JPanel {
         );
 
         panelFormulario.setBorder(
-                BorderFactory.createTitledBorder(
-                        "Datos del vehículo"
-                )
+                BorderFactory.createTitledBorder("Datos del vehículo")
         );
 
         txtPlaca = new JTextField(15);
@@ -116,64 +119,42 @@ public class VehiculoPanel extends JPanel {
         panelFormulario.add(new JLabel("Próximo mantenimiento (km):"));
         panelFormulario.add(txtProximoMantenimiento);
 
-        // BOTONES.
+        // BOTONES
         JPanel panelBotones = new JPanel(
                 new FlowLayout(FlowLayout.CENTER, 10, 10)
         );
 
-        panelBotones.setBackground(
-                ConfiguracionApp.COLOR_FONDO
-        );
+        panelBotones.setBackground(ConfiguracionApp.COLOR_FONDO);
 
         btnAgregar = new JButton("Agregar");
+        btnActualizar = new JButton("Actualizar");
         btnEliminar = new JButton("Eliminar");
         btnLimpiar = new JButton("Limpiar");
 
-        btnAgregar.setBackground(
-                ConfiguracionApp.COLOR_PRIMARIO
-        );
-        btnAgregar.setForeground(Color.WHITE);
-
-        btnEliminar.setBackground(
-                ConfiguracionApp.COLOR_ERROR
-        );
-        btnEliminar.setForeground(Color.WHITE);
-
-        btnLimpiar.setBackground(
-                ConfiguracionApp.COLOR_SECUNDARIO
-        );
-        btnLimpiar.setForeground(Color.WHITE);
-
-        btnAgregar.setFocusPainted(false);
-        btnEliminar.setFocusPainted(false);
-        btnLimpiar.setFocusPainted(false);
-
-        btnAgregar.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnEliminar.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnLimpiar.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        configurarBoton(btnAgregar, ConfiguracionApp.COLOR_PRIMARIO);
+        configurarBoton(btnActualizar, ConfiguracionApp.COLOR_SECUNDARIO);
+        configurarBoton(btnEliminar, ConfiguracionApp.COLOR_ERROR);
+        configurarBoton(btnLimpiar, ConfiguracionApp.COLOR_SECUNDARIO);
 
         btnAgregar.addActionListener(e -> agregarVehiculo());
+        btnActualizar.addActionListener(e -> actualizarVehiculo());
         btnEliminar.addActionListener(e -> eliminarVehiculo());
         btnLimpiar.addActionListener(e -> limpiarCampos());
 
         panelBotones.add(btnAgregar);
+        panelBotones.add(btnActualizar);
         panelBotones.add(btnEliminar);
         panelBotones.add(btnLimpiar);
 
-        // PANEL SUPERIOR.
-        JPanel panelSuperior = new JPanel(
-                new BorderLayout(5, 5)
-        );
-
-        panelSuperior.setBackground(
-                ConfiguracionApp.COLOR_FONDO
-        );
+        // PANEL SUPERIOR
+        JPanel panelSuperior = new JPanel(new BorderLayout(5, 5));
+        panelSuperior.setBackground(ConfiguracionApp.COLOR_FONDO);
 
         panelSuperior.add(lblTitulo, BorderLayout.NORTH);
         panelSuperior.add(panelFormulario, BorderLayout.CENTER);
         panelSuperior.add(panelBotones, BorderLayout.SOUTH);
 
-        // TABLA.
+        // TABLA
         String[] columnas = {
             "Placa",
             "Marca",
@@ -186,6 +167,7 @@ public class VehiculoPanel extends JPanel {
         };
 
         modeloTabla = new DefaultTableModel(columnas, 0) {
+
             @Override
             public boolean isCellEditable(int fila, int columna) {
                 return false;
@@ -205,25 +187,38 @@ public class VehiculoPanel extends JPanel {
 
         tablaVehiculos.getTableHeader().setReorderingAllowed(false);
 
+        tablaVehiculos.getSelectionModel().addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                cargarVehiculoSeleccionado();
+            }
+        });
+
         JScrollPane scroll = new JScrollPane(tablaVehiculos);
 
         scroll.setBorder(
-                BorderFactory.createTitledBorder(
-                        "Listado de vehículos"
-                )
+                BorderFactory.createTitledBorder("Listado de vehículos")
         );
 
         add(panelSuperior, BorderLayout.NORTH);
         add(scroll, BorderLayout.CENTER);
     }
 
-    // CARGAR VEHÍCULOS DESDE SQLITE.
+    private void configurarBoton(JButton boton, Color color) {
+
+        boton.setBackground(color);
+        boton.setForeground(Color.WHITE);
+        boton.setFocusPainted(false);
+        boton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+    }
+
+    // CARGAR VEHÍCULOS
     private void cargarVehiculos() {
 
         try {
             modeloTabla.setRowCount(0);
 
-            List<Vehiculo> vehiculos = vehiculoDAO.listarTodos();
+            List<Vehiculo> vehiculos =
+                    vehiculoController.listarTodos();
 
             for (Vehiculo vehiculo : vehiculos) {
                 agregarFila(vehiculo);
@@ -237,7 +232,7 @@ public class VehiculoPanel extends JPanel {
         }
     }
 
-    // AGREGAR UNA FILA A LA TABLA.
+    // AGREGAR FILA
     private void agregarFila(Vehiculo vehiculo) {
 
         modeloTabla.addRow(new Object[]{
@@ -252,77 +247,50 @@ public class VehiculoPanel extends JPanel {
         });
     }
 
-    // REGISTRAR VEHÍCULO EN SQLITE.
+    // REGISTRAR VEHÍCULO
     private void agregarVehiculo() {
 
-        String placa = txtPlaca.getText()
-                .trim().toUpperCase();
-
+        String placa = txtPlaca.getText().trim().toUpperCase();
         String marca = txtMarca.getText().trim();
-        String modelo = txtModelo.getText().trim();
+        String nombreModelo = txtModelo.getText().trim();
         String kilometraje = txtKilometraje.getText().trim();
         String precio = txtPrecio.getText().trim();
-        String proximoMantenimiento =
-                txtProximoMantenimiento.getText().trim();
+        String proximo = txtProximoMantenimiento.getText().trim();
 
-        // Validar placa.
         if (!Validador.esPlacaValida(placa)) {
-            mostrarMensaje(
-                    "Ingrese una placa válida. Ejemplo: ABC-123."
-            );
+            mostrarMensaje("Ingrese una placa válida. Ejemplo: ABC-123.");
             txtPlaca.requestFocus();
             return;
         }
 
-        // Validar marca y modelo.
         if (!Validador.esTextoValido(marca)
-                || !Validador.esTextoValido(modelo)) {
-
-            mostrarMensaje(
-                    "Complete correctamente la marca y el modelo."
-            );
+                || !Validador.esTextoValido(nombreModelo)) {
+            mostrarMensaje("Complete correctamente la marca y el modelo.");
             return;
         }
 
-        // Validar kilometraje actual.
         if (!Validador.esNumeroNoNegativo(kilometraje)) {
             mostrarMensaje("Ingrese un kilometraje válido.");
             txtKilometraje.requestFocus();
             return;
         }
 
-        // Validar precio.
         if (!Validador.esNumeroPositivo(precio)) {
-            mostrarMensaje(
-                    "Ingrese un precio por día mayor que cero."
-            );
+            mostrarMensaje("Ingrese un precio por día mayor que cero.");
             txtPrecio.requestFocus();
             return;
         }
 
-        // Validar próximo mantenimiento.
-        if (!Validador.esNumeroPositivo(proximoMantenimiento)) {
-            mostrarMensaje(
-                    "Ingrese un kilometraje de próximo mantenimiento válido."
-            );
+        if (!Validador.esNumeroPositivo(proximo)) {
+            mostrarMensaje("Ingrese un kilometraje de próximo mantenimiento válido.");
             txtProximoMantenimiento.requestFocus();
             return;
         }
 
         try {
-            // Comprobar que la placa no exista en SQLite.
-            if (vehiculoDAO.buscarPorId(placa).isPresent()) {
-                mostrarMensaje(
-                        "Ya existe un vehículo registrado con esa placa."
-                );
-                txtPlaca.requestFocus();
-                return;
-            }
-
             double km = Double.parseDouble(kilometraje);
             double precioDia = Double.parseDouble(precio);
-            double kmProximo =
-                    Double.parseDouble(proximoMantenimiento);
+            double kmProximo = Double.parseDouble(proximo);
 
             if (kmProximo <= km) {
                 mostrarMensaje(
@@ -333,11 +301,10 @@ public class VehiculoPanel extends JPanel {
                 return;
             }
 
-            // Construir el objeto del dominio.
             Vehiculo vehiculo = new Vehiculo(
                     placa,
                     marca,
-                    modelo,
+                    nombreModelo,
                     (TipoVehiculo) cmbTipo.getSelectedItem(),
                     (EstadoVehiculo) cmbEstado.getSelectedItem(),
                     km,
@@ -345,22 +312,15 @@ public class VehiculoPanel extends JPanel {
                     kmProximo
             );
 
-            // Guardar permanentemente en SQLite.
-            vehiculoDAO.guardar(vehiculo);
+            vehiculoController.registrarVehiculo(vehiculo);
 
-            // Actualizar la tabla.
-            agregarFila(vehiculo);
-
-            mostrarMensaje(
-                    "Vehículo registrado correctamente en la base de datos."
-            );
-
+            cargarVehiculos();
             limpiarCampos();
 
+            mostrarMensaje("Vehículo registrado correctamente.");
+
         } catch (NumberFormatException ex) {
-            mostrarMensaje(
-                    "Verifique que los valores numéricos sean correctos."
-            );
+            mostrarMensaje("Verifique que los valores numéricos sean correctos.");
 
         } catch (RuntimeException ex) {
             mostrarError(
@@ -370,15 +330,135 @@ public class VehiculoPanel extends JPanel {
         }
     }
 
-    // ELIMINAR VEHÍCULO DE SQLITE.
+    // CARGAR DATOS DEL VEHÍCULO SELECCIONADO
+    private void cargarVehiculoSeleccionado() {
+
+        int filaSeleccionada = tablaVehiculos.getSelectedRow();
+
+        if (filaSeleccionada == -1) {
+            return;
+        }
+
+        int fila = tablaVehiculos.convertRowIndexToModel(
+                filaSeleccionada
+        );
+
+        String placa = modeloTabla.getValueAt(fila, 0).toString();
+
+        try {
+            Vehiculo vehiculo = vehiculoController.buscarPorPlaca(placa)
+                    .orElse(null);
+
+            if (vehiculo == null) {
+                mostrarMensaje("No se encontró el vehículo seleccionado.");
+                return;
+            }
+
+            txtPlaca.setText(vehiculo.getPlaca());
+            txtMarca.setText(vehiculo.getMarca());
+            txtModelo.setText(vehiculo.getModelo());
+            txtKilometraje.setText(String.valueOf(vehiculo.getKilometraje()));
+            txtPrecio.setText(String.valueOf(vehiculo.getPrecioBasePorDia()));
+            txtProximoMantenimiento.setText(
+                    String.valueOf(vehiculo.getKilometrajeProximoMantenimiento())
+            );
+
+            cmbTipo.setSelectedItem(vehiculo.getTipo());
+            cmbEstado.setSelectedItem(vehiculo.getEstado());
+
+            txtPlaca.setEditable(false);
+
+        } catch (RuntimeException ex) {
+            mostrarError("No se pudieron cargar los datos:\n" + ex.getMessage());
+        }
+    }
+
+    // ACTUALIZAR VEHÍCULO
+    private void actualizarVehiculo() {
+
+        int filaSeleccionada = tablaVehiculos.getSelectedRow();
+
+        if (filaSeleccionada == -1) {
+            mostrarMensaje("Seleccione un vehículo de la tabla para actualizar.");
+            return;
+        }
+
+        String placa = txtPlaca.getText().trim().toUpperCase();
+        String marca = txtMarca.getText().trim();
+        String nombreModelo = txtModelo.getText().trim();
+        String kilometraje = txtKilometraje.getText().trim();
+        String precio = txtPrecio.getText().trim();
+        String proximo = txtProximoMantenimiento.getText().trim();
+
+        if (!Validador.esTextoValido(marca)
+                || !Validador.esTextoValido(nombreModelo)) {
+            mostrarMensaje("Complete correctamente la marca y el modelo.");
+            return;
+        }
+
+        if (!Validador.esNumeroNoNegativo(kilometraje)) {
+            mostrarMensaje("Ingrese un kilometraje válido.");
+            return;
+        }
+
+        if (!Validador.esNumeroPositivo(precio)
+                || !Validador.esNumeroPositivo(proximo)) {
+            mostrarMensaje("Revise el precio y el próximo mantenimiento.");
+            return;
+        }
+
+        try {
+            int fila = tablaVehiculos.convertRowIndexToModel(filaSeleccionada);
+
+            double kmAnterior = Double.parseDouble(
+                    modeloTabla.getValueAt(fila, 5).toString()
+            );
+
+            double kmNuevo = Double.parseDouble(kilometraje);
+            double precioDia = Double.parseDouble(precio);
+            double kmProximo = Double.parseDouble(proximo);
+
+            if (kmNuevo < kmAnterior) {
+                mostrarMensaje("El kilometraje no puede ser menor al kilometraje registrado.");
+                return;
+            }
+
+            Vehiculo vehiculo = new Vehiculo(
+                    placa,
+                    marca,
+                    nombreModelo,
+                    (TipoVehiculo) cmbTipo.getSelectedItem(),
+                    (EstadoVehiculo) cmbEstado.getSelectedItem(),
+                    kmNuevo,
+                    precioDia,
+                    kmProximo
+            );
+
+            vehiculoController.actualizarVehiculo(vehiculo);
+
+            cargarVehiculos();
+            limpiarCampos();
+
+            mostrarMensaje("Vehículo actualizado correctamente.");
+
+        } catch (NumberFormatException ex) {
+            mostrarMensaje("Verifique que los valores numéricos sean correctos.");
+
+        } catch (RuntimeException ex) {
+            mostrarError(
+                    "No se pudo actualizar el vehículo:\n"
+                    + ex.getMessage()
+            );
+        }
+    }
+
+    // ELIMINAR VEHÍCULO
     private void eliminarVehiculo() {
 
         int filaSeleccionada = tablaVehiculos.getSelectedRow();
 
         if (filaSeleccionada == -1) {
-            mostrarMensaje(
-                    "Seleccione un vehículo de la tabla."
-            );
+            mostrarMensaje("Seleccione un vehículo de la tabla.");
             return;
         }
 
@@ -398,17 +478,13 @@ public class VehiculoPanel extends JPanel {
         );
 
         if (respuesta == JOptionPane.YES_OPTION) {
-
             try {
-                // Eliminar permanentemente de SQLite.
-                vehiculoDAO.eliminar(placa);
+                vehiculoController.eliminarVehiculo(placa);
 
-                // Quitar de la tabla después de eliminar correctamente.
-                modeloTabla.removeRow(fila);
+                cargarVehiculos();
+                limpiarCampos();
 
-                mostrarMensaje(
-                        "Vehículo eliminado correctamente."
-                );
+                mostrarMensaje("Vehículo eliminado correctamente.");
 
             } catch (RuntimeException ex) {
                 mostrarError(
@@ -419,8 +495,10 @@ public class VehiculoPanel extends JPanel {
         }
     }
 
-    // LIMPIAR CAMPOS.
+    // LIMPIAR CAMPOS
     public void limpiarCampos() {
+
+        txtPlaca.setEditable(true);
 
         txtPlaca.setText("");
         txtMarca.setText("");
@@ -432,10 +510,12 @@ public class VehiculoPanel extends JPanel {
         cmbTipo.setSelectedIndex(0);
         cmbEstado.setSelectedIndex(0);
 
+        tablaVehiculos.clearSelection();
+
         txtPlaca.requestFocusInWindow();
     }
 
-    // MENSAJES.
+    // MENSAJES
     private void mostrarMensaje(String mensaje) {
 
         JOptionPane.showMessageDialog(
@@ -456,7 +536,6 @@ public class VehiculoPanel extends JPanel {
         );
     }
 
-    // ACCESO A LA TABLA.
     public JTable getTablaVehiculos() {
         return tablaVehiculos;
     }

@@ -3,24 +3,40 @@ package pe.edu.utp.autorenta.vista.swing.panels;
 
 // @author Marlee Lucero Romero Pequeña
 
-import pe.edu.utp.autorenta.config.ConexionBD;
+import pe.edu.utp.autorenta.application.controller.AlquilerController;
+import pe.edu.utp.autorenta.application.controller.ClienteController;
+import pe.edu.utp.autorenta.application.controller.CoberturaController;
+import pe.edu.utp.autorenta.application.controller.MantenimientoController;
+import pe.edu.utp.autorenta.application.controller.VehiculoController;
+import pe.edu.utp.autorenta.config.ConfiguracionApp;
+import pe.edu.utp.autorenta.domain.model.Cliente;
+import pe.edu.utp.autorenta.domain.model.ContratoAlquiler;
+import pe.edu.utp.autorenta.domain.model.CoberturaSeguro;
+import pe.edu.utp.autorenta.domain.model.Mantenimiento;
+import pe.edu.utp.autorenta.domain.model.Pago;
+import pe.edu.utp.autorenta.domain.model.Vehiculo;
+import pe.edu.utp.autorenta.util.FechaUtil;
+import pe.edu.utp.autorenta.util.FormatoUtil;
 
 import javax.swing.*;
 import javax.swing.table.DefaultTableModel;
+import javax.swing.table.JTableHeader;
 import java.awt.*;
-import java.sql.Connection;
-import java.sql.PreparedStatement;
-import java.sql.ResultSet;
-import java.sql.ResultSetMetaData;
-import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Objects;
 
 public class ReportePanel extends JPanel {
 
-    private final ConexionBD conexion;
+    private final VehiculoController vehiculoController;
+    private final ClienteController clienteController;
+    private final AlquilerController alquilerController;
+    private final MantenimientoController mantenimientoController;
+    private final CoberturaController coberturaController;
 
     private JComboBox<String> cmbReporte;
-    private JTable tabla;
     private DefaultTableModel modeloTabla;
+    private JTable tabla;
 
     private JLabel lblVehiculos;
     private JLabel lblClientes;
@@ -28,21 +44,27 @@ public class ReportePanel extends JPanel {
     private JLabel lblMantenimientos;
     private JLabel lblIngresos;
 
-    public ReportePanel() {
+    public ReportePanel(
+            VehiculoController vehiculoController,
+            ClienteController clienteController,
+            AlquilerController alquilerController,
+            MantenimientoController mantenimientoController,
+            CoberturaController coberturaController) {
 
-        conexion = new ConexionBD();
+        this.vehiculoController = Objects.requireNonNull(
+                vehiculoController, "El controlador de vehículos es obligatorio.");
 
-        try {
-            conexion.inicializarEsquema();
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "No se pudo inicializar la base de datos: "
-                    + e.getMessage(),
-                    "Error",
-                    JOptionPane.ERROR_MESSAGE
-            );
-        }
+        this.clienteController = Objects.requireNonNull(
+                clienteController, "El controlador de clientes es obligatorio.");
+
+        this.alquilerController = Objects.requireNonNull(
+                alquilerController, "El controlador de alquileres es obligatorio.");
+
+        this.mantenimientoController = Objects.requireNonNull(
+                mantenimientoController, "El controlador de mantenimiento es obligatorio.");
+
+        this.coberturaController = Objects.requireNonNull(
+                coberturaController, "El controlador de coberturas es obligatorio.");
 
         inicializarComponentes();
         actualizarReportes();
@@ -50,35 +72,59 @@ public class ReportePanel extends JPanel {
 
     private void inicializarComponentes() {
 
-        setLayout(new BorderLayout(10, 10));
-        setBackground(new Color(245, 247, 250));
+        setLayout(new BorderLayout(15, 15));
+        setBackground(ConfiguracionApp.COLOR_FONDO);
         setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
 
         JLabel titulo = new JLabel("REPORTES DEL SISTEMA");
-        titulo.setFont(new Font("Arial", Font.BOLD, 22));
-        titulo.setForeground(new Color(35, 65, 90));
+        titulo.setFont(ConfiguracionApp.FUENTE_TITULO);
+        titulo.setForeground(ConfiguracionApp.COLOR_PRIMARIO);
 
-        JPanel panelSuperior = new JPanel(new BorderLayout());
+        JLabel subtitulo = new JLabel(
+                "Consulta y visualiza la información registrada en el sistema");
+
+        subtitulo.setFont(ConfiguracionApp.FUENTE_NORMAL);
+        subtitulo.setForeground(ConfiguracionApp.COLOR_TEXTO);
+
+        JPanel panelTitulos = new JPanel();
+        panelTitulos.setLayout(
+                new BoxLayout(panelTitulos, BoxLayout.Y_AXIS));
+        panelTitulos.setOpaque(false);
+        panelTitulos.add(titulo);
+        panelTitulos.add(Box.createVerticalStrut(5));
+        panelTitulos.add(subtitulo);
+
+        JButton btnActualizar = crearBoton(
+                "Actualizar reportes",
+                ConfiguracionApp.COLOR_PRIMARIO);
+
+        btnActualizar.addActionListener(
+                e -> actualizarReportes());
+
+        JPanel panelSuperior = new JPanel(new BorderLayout(10, 10));
         panelSuperior.setOpaque(false);
-        panelSuperior.add(titulo, BorderLayout.WEST);
-
-        JButton btnActualizar = new JButton("Actualizar reportes");
-        btnActualizar.addActionListener(e -> actualizarReportes());
+        panelSuperior.add(panelTitulos, BorderLayout.WEST);
         panelSuperior.add(btnActualizar, BorderLayout.EAST);
 
         add(panelSuperior, BorderLayout.NORTH);
 
-        // RESUMEN GENERAL
-        JPanel panelResumen = new JPanel(new GridLayout(1, 5, 10, 10));
+        JPanel panelResumen = new JPanel(
+                new GridLayout(1, 5, 12, 12));
+
         panelResumen.setOpaque(false);
 
-        lblVehiculos = crearTarjeta(panelResumen, "Vehículos");
-        lblClientes = crearTarjeta(panelResumen, "Clientes");
-        lblContratos = crearTarjeta(panelResumen, "Contratos");
-        lblMantenimientos = crearTarjeta(panelResumen, "Mantenimientos");
-        lblIngresos = crearTarjeta(panelResumen, "Ingresos registrados");
+        lblVehiculos = crearTarjeta(panelResumen, "VEHÍCULOS");
+        lblClientes = crearTarjeta(panelResumen, "CLIENTES");
+        lblContratos = crearTarjeta(panelResumen, "CONTRATOS");
+        lblMantenimientos = crearTarjeta(
+                panelResumen, "MANTENIMIENTOS");
+        lblIngresos = crearTarjeta(
+                panelResumen, "INGRESOS REGISTRADOS");
 
-        // SELECTOR DE REPORTES
+        JLabel lblSeleccion = new JLabel("Seleccionar reporte:");
+        lblSeleccion.setFont(ConfiguracionApp.FUENTE_SUBTITULO);
+        lblSeleccion.setForeground(ConfiguracionApp.COLOR_TEXTO);
+
         cmbReporte = new JComboBox<>(new String[]{
             "Vehículos",
             "Clientes",
@@ -88,17 +134,28 @@ public class ReportePanel extends JPanel {
             "Coberturas"
         });
 
-        cmbReporte.addActionListener(e -> cargarReporteSeleccionado());
+        cmbReporte.setFont(ConfiguracionApp.FUENTE_NORMAL);
+        cmbReporte.setPreferredSize(new Dimension(220, 34));
+        cmbReporte.setBackground(Color.WHITE);
 
-        JPanel panelSelector = new JPanel(new FlowLayout(FlowLayout.LEFT));
+        cmbReporte.addActionListener(
+                e -> cargarReporteSeleccionado());
+
+        JPanel panelSelector = new JPanel(
+                new FlowLayout(FlowLayout.LEFT, 10, 5));
+
         panelSelector.setOpaque(false);
-        panelSelector.add(new JLabel("Seleccionar reporte:"));
+        panelSelector.add(lblSeleccion);
         panelSelector.add(cmbReporte);
 
-        JPanel panelCentroSuperior = new JPanel(new BorderLayout(10, 10));
-        panelCentroSuperior.setOpaque(false);
-        panelCentroSuperior.add(panelResumen, BorderLayout.NORTH);
-        panelCentroSuperior.add(panelSelector, BorderLayout.SOUTH);
+        JPanel panelSuperiorContenido = new JPanel(
+                new BorderLayout(10, 15));
+
+        panelSuperiorContenido.setOpaque(false);
+        panelSuperiorContenido.add(
+                panelResumen, BorderLayout.NORTH);
+        panelSuperiorContenido.add(
+                panelSelector, BorderLayout.SOUTH);
 
         modeloTabla = new DefaultTableModel() {
             @Override
@@ -108,36 +165,105 @@ public class ReportePanel extends JPanel {
         };
 
         tabla = new JTable(modeloTabla);
-        tabla.setRowHeight(25);
-        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
-        tabla.getTableHeader().setReorderingAllowed(false);
+        configurarTabla(tabla);
 
         JScrollPane scroll = new JScrollPane(tabla);
-        scroll.setBorder(BorderFactory.createTitledBorder("Información del reporte"));
+        scroll.setBackground(Color.WHITE);
+        scroll.getViewport().setBackground(Color.WHITE);
 
-        JPanel panelContenido = new JPanel(new BorderLayout(10, 10));
+        scroll.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(
+                        new Color(215, 225, 235)),
+                BorderFactory.createEmptyBorder(5, 5, 5, 5)
+        ));
+
+        JPanel panelTabla = new JPanel(new BorderLayout(5, 8));
+        panelTabla.setBackground(Color.WHITE);
+
+        panelTabla.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(
+                        new Color(215, 225, 235)),
+                BorderFactory.createEmptyBorder(12, 12, 12, 12)
+        ));
+
+        JLabel lblTituloTabla = new JLabel(
+                "INFORMACIÓN DEL REPORTE");
+
+        lblTituloTabla.setFont(
+                ConfiguracionApp.FUENTE_SUBTITULO);
+
+        lblTituloTabla.setForeground(
+                ConfiguracionApp.COLOR_PRIMARIO);
+
+        panelTabla.add(lblTituloTabla, BorderLayout.NORTH);
+        panelTabla.add(scroll, BorderLayout.CENTER);
+
+        JPanel panelContenido = new JPanel(
+                new BorderLayout(15, 15));
+
         panelContenido.setOpaque(false);
-        panelContenido.add(panelCentroSuperior, BorderLayout.NORTH);
-        panelContenido.add(scroll, BorderLayout.CENTER);
+        panelContenido.add(
+                panelSuperiorContenido, BorderLayout.NORTH);
+        panelContenido.add(
+                panelTabla, BorderLayout.CENTER);
 
         add(panelContenido, BorderLayout.CENTER);
     }
 
-    private JLabel crearTarjeta(JPanel panel, String titulo) {
+    private void configurarTabla(JTable tabla) {
 
-        JPanel tarjeta = new JPanel(new BorderLayout(5, 10));
+        tabla.setFont(ConfiguracionApp.FUENTE_NORMAL);
+        tabla.setRowHeight(30);
+        tabla.setBackground(Color.WHITE);
+        tabla.setForeground(ConfiguracionApp.COLOR_TEXTO);
+        tabla.setSelectionBackground(new Color(214, 234, 248));
+        tabla.setSelectionForeground(ConfiguracionApp.COLOR_TEXTO);
+        tabla.setGridColor(new Color(225, 230, 235));
+        tabla.setShowVerticalLines(false);
+        tabla.setAutoResizeMode(JTable.AUTO_RESIZE_ALL_COLUMNS);
+        tabla.setSelectionMode(
+                ListSelectionModel.SINGLE_SELECTION);
+
+        JTableHeader encabezado = tabla.getTableHeader();
+        encabezado.setFont(ConfiguracionApp.FUENTE_BOTON);
+        encabezado.setBackground(ConfiguracionApp.COLOR_PRIMARIO);
+        encabezado.setForeground(Color.WHITE);
+        encabezado.setPreferredSize(new Dimension(0, 35));
+        encabezado.setReorderingAllowed(false);
+    }
+
+    private JLabel crearTarjeta(
+            JPanel panel,
+            String titulo) {
+
+        JPanel tarjeta = new JPanel(
+                new BorderLayout(5, 10));
+
         tarjeta.setBackground(Color.WHITE);
+
         tarjeta.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(new Color(210, 220, 230)),
-                BorderFactory.createEmptyBorder(12, 8, 12, 8)
+                BorderFactory.createLineBorder(
+                        new Color(215, 225, 235)),
+                BorderFactory.createEmptyBorder(15, 8, 15, 8)
         ));
 
-        JLabel lblTitulo = new JLabel(titulo, SwingConstants.CENTER);
-        lblTitulo.setFont(new Font("Arial", Font.BOLD, 12));
+        JLabel lblTitulo = new JLabel(
+                titulo, SwingConstants.CENTER);
 
-        JLabel lblValor = new JLabel("0", SwingConstants.CENTER);
-        lblValor.setFont(new Font("Arial", Font.BOLD, 19));
-        lblValor.setForeground(new Color(35, 90, 130));
+        lblTitulo.setFont(
+                new Font("Arial", Font.BOLD, 11));
+
+        lblTitulo.setForeground(
+                ConfiguracionApp.COLOR_TEXTO);
+
+        JLabel lblValor = new JLabel(
+                "0", SwingConstants.CENTER);
+
+        lblValor.setFont(
+                new Font("Arial", Font.BOLD, 20));
+
+        lblValor.setForeground(
+                ConfiguracionApp.COLOR_PRIMARIO);
 
         tarjeta.add(lblTitulo, BorderLayout.NORTH);
         tarjeta.add(lblValor, BorderLayout.CENTER);
@@ -147,58 +273,81 @@ public class ReportePanel extends JPanel {
         return lblValor;
     }
 
+    private JButton crearBoton(
+            String texto,
+            Color color) {
+
+        JButton boton = new JButton(texto);
+
+        boton.setFont(ConfiguracionApp.FUENTE_BOTON);
+        boton.setBackground(color);
+        boton.setForeground(Color.WHITE);
+        boton.setFocusPainted(false);
+        boton.setBorder(BorderFactory.createEmptyBorder(
+                10, 16, 10, 16));
+        boton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+        boton.setOpaque(true);
+
+        return boton;
+    }
+
     private void actualizarReportes() {
 
-        try (Connection conn = conexion.obtenerConexion()) {
+        try {
+            List<Vehiculo> vehiculos =
+                    vehiculoController.listarTodos();
 
-            lblVehiculos.setText(String.valueOf(
-                    consultarTotal(conn, "SELECT COUNT(*) FROM vehiculo")
-            ));
+            List<Cliente> clientes =
+                    clienteController.listarTodos();
 
-            lblClientes.setText(String.valueOf(
-                    consultarTotal(conn, "SELECT COUNT(*) FROM cliente")
-            ));
+            List<ContratoAlquiler> contratos =
+                    alquilerController.listarContratos();
 
-            lblContratos.setText(String.valueOf(
-                    consultarTotal(conn, "SELECT COUNT(*) FROM contrato")
-            ));
+            List<Mantenimiento> mantenimientos =
+                    mantenimientoController.listarHistorialMantenimientos();
 
-            lblMantenimientos.setText(String.valueOf(
-                    consultarTotal(conn, "SELECT COUNT(*) FROM mantenimiento")
-            ));
+            double ingresos = calcularIngresos(contratos);
 
-            double ingresos = consultarDecimal(
-                    conn,
-                    "SELECT COALESCE(SUM(monto), 0) FROM pago"
-            );
+            lblVehiculos.setText(
+                    String.valueOf(vehiculos.size()));
 
-            lblIngresos.setText(String.format("S/ %.2f", ingresos));
+            lblClientes.setText(
+                    String.valueOf(clientes.size()));
+
+            lblContratos.setText(
+                    String.valueOf(contratos.size()));
+
+            lblMantenimientos.setText(
+                    String.valueOf(mantenimientos.size()));
+
+            lblIngresos.setText(
+                    FormatoUtil.formatearMoneda(ingresos));
 
             cargarReporteSeleccionado();
 
-        } catch (SQLException e) {
-            mostrarError("No se pudieron actualizar los reportes.", e);
+        } catch (RuntimeException e) {
+            mostrarError(
+                    "No se pudieron actualizar los reportes.", e);
         }
     }
 
-    private int consultarTotal(Connection conn, String sql)
-            throws SQLException {
+    private double calcularIngresos(
+            List<ContratoAlquiler> contratos) {
 
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
+        double total = 0;
 
-            return rs.next() ? rs.getInt(1) : 0;
+        for (ContratoAlquiler contrato : contratos) {
+
+            List<Pago> pagos =
+                    alquilerController.listarPagosDeContrato(
+                            contrato.getIdContrato());
+
+            for (Pago pago : pagos) {
+                total += pago.getMonto();
+            }
         }
-    }
 
-    private double consultarDecimal(Connection conn, String sql)
-            throws SQLException {
-
-        try (PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-
-            return rs.next() ? rs.getDouble(1) : 0;
-        }
+        return total;
     }
 
     private void cargarReporteSeleccionado() {
@@ -207,119 +356,267 @@ public class ReportePanel extends JPanel {
             return;
         }
 
-        String opcion = (String) cmbReporte.getSelectedItem();
+        String opcion =
+                (String) cmbReporte.getSelectedItem();
 
         if (opcion == null) {
             return;
         }
 
-        String sql;
-
-        switch (opcion) {
-
-            case "Vehículos":
-                sql = "SELECT placa AS 'Placa', marca AS 'Marca', "
-                        + "modelo AS 'Modelo', tipo AS 'Tipo', "
-                        + "estado AS 'Estado', kilometraje AS 'Kilometraje', "
-                        + "precio_base_por_dia AS 'Precio por día' "
-                        + "FROM vehiculo ORDER BY placa";
-                break;
-
-            case "Clientes":
-                sql = "SELECT id_cliente AS 'Código', nombre AS 'Nombre', "
-                        + "dni AS 'DNI', telefono AS 'Teléfono' "
-                        + "FROM cliente ORDER BY id_cliente";
-                break;
-
-            case "Contratos":
-                sql = "SELECT c.id_contrato AS 'Código', "
-                        + "cl.nombre AS 'Cliente', "
-                        + "v.placa AS 'Placa', "
-                        + "v.marca AS 'Marca', "
-                        + "v.modelo AS 'Modelo', "
-                        + "c.fecha_inicio AS 'Fecha inicio', "
-                        + "c.fecha_fin AS 'Fecha fin', "
-                        + "c.tipo_contrato AS 'Tipo', "
-                        + "c.estado_contrato AS 'Estado', "
-                        + "c.monto_total AS 'Monto total' "
-                        + "FROM contrato c "
-                        + "INNER JOIN cliente cl "
-                        + "ON c.id_cliente = cl.id_cliente "
-                        + "INNER JOIN vehiculo v "
-                        + "ON c.placa = v.placa "
-                        + "ORDER BY c.id_contrato DESC";
-                break;
-
-            case "Mantenimientos":
-                sql = "SELECT m.id_mantenimiento AS 'Código', "
-                        + "m.placa AS 'Placa', "
-                        + "m.fecha AS 'Fecha', "
-                        + "m.tipo AS 'Tipo', "
-                        + "m.estado AS 'Estado', "
-                        + "m.costo AS 'Costo', "
-                        + "m.descripcion AS 'Descripción' "
-                        + "FROM mantenimiento m "
-                        + "ORDER BY m.id_mantenimiento DESC";
-                break;
-
-            case "Pagos":
-                sql = "SELECT p.id_pago AS 'Código', "
-                        + "p.id_contrato AS 'Contrato', "
-                        + "cl.nombre AS 'Cliente', "
-                        + "p.fecha AS 'Fecha', "
-                        + "p.monto AS 'Monto', "
-                        + "p.metodo AS 'Método de pago' "
-                        + "FROM pago p "
-                        + "INNER JOIN contrato c "
-                        + "ON p.id_contrato = c.id_contrato "
-                        + "INNER JOIN cliente cl "
-                        + "ON c.id_cliente = cl.id_cliente "
-                        + "ORDER BY p.id_pago DESC";
-                break;
-
-            case "Coberturas":
-                sql = "SELECT id_cobertura AS 'Código', "
-                        + "tipo AS 'Tipo', "
-                        + "nombre AS 'Nombre', "
-                        + "costo_por_dia AS 'Costo por día' "
-                        + "FROM cobertura ORDER BY id_cobertura";
-                break;
-
-            default:
-                return;
-        }
-
-        try (Connection conn = conexion.obtenerConexion();
-             PreparedStatement ps = conn.prepareStatement(sql);
-             ResultSet rs = ps.executeQuery()) {
-
-            ResultSetMetaData meta = rs.getMetaData();
-            int columnas = meta.getColumnCount();
-
+        try {
             modeloTabla.setRowCount(0);
             modeloTabla.setColumnCount(0);
 
-            for (int i = 1; i <= columnas; i++) {
-                modeloTabla.addColumn(meta.getColumnLabel(i));
+            switch (opcion) {
+
+                case "Vehículos":
+                    cargarVehiculos();
+                    break;
+
+                case "Clientes":
+                    cargarClientes();
+                    break;
+
+                case "Contratos":
+                    cargarContratos();
+                    break;
+
+                case "Mantenimientos":
+                    cargarMantenimientos();
+                    break;
+
+                case "Pagos":
+                    cargarPagos();
+                    break;
+
+                case "Coberturas":
+                    cargarCoberturas();
+                    break;
+
+                default:
+                    break;
             }
 
-            while (rs.next()) {
-
-                Object[] fila = new Object[columnas];
-
-                for (int i = 1; i <= columnas; i++) {
-                    fila[i - 1] = rs.getObject(i);
-                }
-
-                modeloTabla.addRow(fila);
-            }
-
-        } catch (SQLException e) {
-            mostrarError("No se pudo cargar el reporte de " + opcion + ".", e);
+        } catch (RuntimeException e) {
+            mostrarError(
+                    "No se pudo cargar el reporte de "
+                    + opcion + ".", e);
         }
     }
 
-    private void mostrarError(String mensaje, Exception e) {
+    private void configurarColumnas(String... columnas) {
+        modeloTabla.setColumnIdentifiers(columnas);
+    }
+
+    private void cargarVehiculos() {
+
+        configurarColumnas(
+                "Placa",
+                "Marca",
+                "Modelo",
+                "Tipo",
+                "Estado",
+                "Kilometraje",
+                "Precio por día"
+        );
+
+        for (Vehiculo v : vehiculoController.listarTodos()) {
+
+            modeloTabla.addRow(new Object[]{
+                v.getPlaca(),
+                v.getMarca(),
+                v.getModelo(),
+                v.getTipo(),
+                v.getEstado(),
+                FormatoUtil.formatearDecimal(
+                        v.getKilometraje()),
+                FormatoUtil.formatearMoneda(
+                        v.getPrecioBasePorDia())
+            });
+        }
+    }
+
+    private void cargarClientes() {
+
+        configurarColumnas(
+                "Código",
+                "Nombre",
+                "DNI",
+                "Teléfono"
+        );
+
+        for (Cliente c : clienteController.listarTodos()) {
+
+            modeloTabla.addRow(new Object[]{
+                c.getIdCliente(),
+                c.getNombre(),
+                c.getDni(),
+                c.getTelefono()
+            });
+        }
+    }
+
+    private void cargarContratos() {
+
+        configurarColumnas(
+                "Código",
+                "Cliente",
+                "Placa",
+                "Marca",
+                "Modelo",
+                "Fecha inicio",
+                "Fecha fin",
+                "Tipo",
+                "Estado",
+                "Monto total"
+        );
+
+        for (ContratoAlquiler c :
+                alquilerController.listarContratos()) {
+
+            Cliente cliente = c.getCliente();
+            Vehiculo vehiculo = c.getVehiculo();
+
+            modeloTabla.addRow(new Object[]{
+                c.getIdContrato(),
+
+                cliente != null
+                        ? cliente.getNombre()
+                        : "No disponible",
+
+                vehiculo != null
+                        ? vehiculo.getPlaca()
+                        : "No disponible",
+
+                vehiculo != null
+                        ? vehiculo.getMarca()
+                        : "No disponible",
+
+                vehiculo != null
+                        ? vehiculo.getModelo()
+                        : "No disponible",
+
+                formatearFecha(c.getFechaInicio()),
+                formatearFecha(c.getFechaFin()),
+
+                c.getTipoContrato(),
+                c.getEstadoContrato(),
+
+                FormatoUtil.formatearMoneda(
+                        c.getMontoTotal())
+            });
+        }
+    }
+
+    private void cargarMantenimientos() {
+
+        configurarColumnas(
+                "Código",
+                "Placa",
+                "Fecha",
+                "Tipo",
+                "Estado",
+                "Costo",
+                "Descripción"
+        );
+
+        for (Mantenimiento m :
+                mantenimientoController.listarHistorialMantenimientos()) {
+
+            modeloTabla.addRow(new Object[]{
+                m.getIdMantenimiento(),
+                m.getPlaca(),
+                formatearFecha(m.getFecha()),
+                m.getTipo(),
+                m.getEstado(),
+                FormatoUtil.formatearMoneda(
+                        m.getCosto()),
+                m.getDescripcion()
+            });
+        }
+    }
+
+    private void cargarPagos() {
+
+        configurarColumnas(
+                "Código",
+                "Contrato",
+                "Cliente",
+                "Fecha",
+                "Monto",
+                "Método de pago"
+        );
+
+        List<ContratoAlquiler> contratos =
+                alquilerController.listarContratos();
+
+        for (ContratoAlquiler contrato : contratos) {
+
+            List<Pago> pagos =
+                    alquilerController.listarPagosDeContrato(
+                            contrato.getIdContrato());
+
+            String nombreCliente =
+                    contrato.getCliente() != null
+                            ? contrato.getCliente().getNombre()
+                            : "No disponible";
+
+            for (Pago pago : pagos) {
+
+                modeloTabla.addRow(new Object[]{
+                    pago.getIdPago(),
+                    pago.getIdContrato(),
+                    nombreCliente,
+                    formatearFecha(pago.getFecha()),
+                    FormatoUtil.formatearMoneda(
+                            pago.getMonto()),
+                    pago.getMetodo()
+                });
+            }
+        }
+    }
+
+    private void cargarCoberturas() {
+
+        configurarColumnas(
+                "Código",
+                "Tipo",
+                "Nombre",
+                "Costo por día"
+        );
+
+        List<CoberturaSeguro> coberturas =
+                coberturaController.listarCoberturas();
+
+        for (CoberturaSeguro c : coberturas) {
+
+            modeloTabla.addRow(new Object[]{
+                c.getIdCobertura(),
+                c.getTipo(),
+                c.getNombre(),
+                FormatoUtil.formatearMoneda(
+                        c.getCostoPorDia())
+            });
+        }
+    }
+
+    private String formatearFecha(Object fecha) {
+
+        if (fecha == null) {
+            return "";
+        }
+
+        if (fecha instanceof LocalDate) {
+            return FechaUtil.formatearFecha(
+                    (LocalDate) fecha);
+        }
+
+        return fecha.toString();
+    }
+
+    private void mostrarError(
+            String mensaje,
+            Exception e) {
 
         JOptionPane.showMessageDialog(
                 this,
