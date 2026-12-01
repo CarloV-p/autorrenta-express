@@ -1,20 +1,32 @@
 
 package pe.edu.utp.autorenta.vista.swing.panels;
 
-// @author Marlee Lucero Romero Pequeña
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.FlowLayout;
+import java.awt.GridLayout;
+import java.util.List;
+import java.util.Optional;
+import javax.swing.BorderFactory;
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
+import javax.swing.table.DefaultTableModel;
 
+import pe.edu.utp.autorenta.application.controller.ClienteController;
 import pe.edu.utp.autorenta.config.ConfiguracionApp;
-import pe.edu.utp.autorenta.config.ConexionBD;
 import pe.edu.utp.autorenta.domain.model.Cliente;
-import pe.edu.utp.autorenta.persistence.dao.ClienteDAO;
-import pe.edu.utp.autorenta.persistence.dao.impl.ClienteDAOImpl;
 import pe.edu.utp.autorenta.util.Validador;
 
-import javax.swing.*;
-import javax.swing.table.DefaultTableModel;
-import java.awt.*;
-
 public class ClientePanel extends JPanel {
+
+    private final ClienteController clienteController;
 
     private JTextField txtNombre;
     private JTextField txtDni;
@@ -28,17 +40,25 @@ public class ClientePanel extends JPanel {
     private JButton btnEliminar;
     private JButton btnLimpiar;
 
-    private final ClienteDAO clienteDAO;
+    public ClientePanel(ClienteController clienteController) {
 
-    public ClientePanel() {
-        clienteDAO = new ClienteDAOImpl(new ConexionBD());
+        if (clienteController == null) {
+            throw new IllegalArgumentException(
+                    "El ClienteController no puede ser nulo."
+            );
+        }
+
+        this.clienteController = clienteController;
 
         configurarPanel();
         inicializarComponentes();
+        configurarEventos();
+        actualizarEstadoBotones();
         cargarClientes();
     }
 
     private void configurarPanel() {
+
         setLayout(new BorderLayout(10, 10));
         setBackground(ConfiguracionApp.COLOR_FONDO);
 
@@ -53,14 +73,12 @@ public class ClientePanel extends JPanel {
 
         lblTitulo.setFont(ConfiguracionApp.FUENTE_TITULO);
         lblTitulo.setForeground(ConfiguracionApp.COLOR_PRIMARIO);
-
         lblTitulo.setBorder(
                 BorderFactory.createEmptyBorder(0, 0, 10, 0)
         );
 
-        // FORMULARIO
         JPanel panelFormulario = new JPanel(
-                new GridLayout(3, 2, 10, 12)
+                new GridLayout(3, 2, 10, 10)
         );
 
         panelFormulario.setBackground(
@@ -71,11 +89,11 @@ public class ClientePanel extends JPanel {
                 BorderFactory.createTitledBorder("Datos del cliente")
         );
 
-        txtNombre = new JTextField(20);
-        txtDni = new JTextField(20);
-        txtTelefono = new JTextField(20);
+        txtNombre = new JTextField(15);
+        txtDni = new JTextField(15);
+        txtTelefono = new JTextField(15);
 
-        panelFormulario.add(new JLabel("Nombre completo:"));
+        panelFormulario.add(new JLabel("Nombre:"));
         panelFormulario.add(txtNombre);
 
         panelFormulario.add(new JLabel("DNI:"));
@@ -84,7 +102,6 @@ public class ClientePanel extends JPanel {
         panelFormulario.add(new JLabel("Teléfono:"));
         panelFormulario.add(txtTelefono);
 
-        // BOTONES
         JPanel panelBotones = new JPanel(
                 new FlowLayout(FlowLayout.CENTER, 10, 10)
         );
@@ -96,49 +113,45 @@ public class ClientePanel extends JPanel {
         btnEliminar = new JButton("Eliminar");
         btnLimpiar = new JButton("Limpiar");
 
-        btnAgregar.setBackground(ConfiguracionApp.COLOR_PRIMARIO);
-        btnAgregar.setForeground(Color.WHITE);
+        configurarBoton(
+                btnAgregar,
+                ConfiguracionApp.COLOR_PRIMARIO
+        );
 
-        btnModificar.setBackground(ConfiguracionApp.COLOR_EXITO);
-        btnModificar.setForeground(Color.WHITE);
+        configurarBoton(
+                btnModificar,
+                ConfiguracionApp.COLOR_SECUNDARIO
+        );
 
-        btnEliminar.setBackground(ConfiguracionApp.COLOR_ERROR);
-        btnEliminar.setForeground(Color.WHITE);
+        configurarBoton(
+                btnEliminar,
+                ConfiguracionApp.COLOR_ERROR
+        );
 
-        btnLimpiar.setBackground(ConfiguracionApp.COLOR_SECUNDARIO);
-        btnLimpiar.setForeground(Color.WHITE);
-
-        btnAgregar.setFocusPainted(false);
-        btnModificar.setFocusPainted(false);
-        btnEliminar.setFocusPainted(false);
-        btnLimpiar.setFocusPainted(false);
-
-        btnAgregar.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnModificar.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnEliminar.setCursor(new Cursor(Cursor.HAND_CURSOR));
-        btnLimpiar.setCursor(new Cursor(Cursor.HAND_CURSOR));
-
-        btnAgregar.addActionListener(e -> agregarCliente());
-        btnModificar.addActionListener(e -> modificarCliente());
-        btnEliminar.addActionListener(e -> eliminarCliente());
-        btnLimpiar.addActionListener(e -> limpiarCampos());
+        configurarBoton(
+                btnLimpiar,
+                ConfiguracionApp.COLOR_SECUNDARIO
+        );
 
         panelBotones.add(btnAgregar);
         panelBotones.add(btnModificar);
         panelBotones.add(btnEliminar);
         panelBotones.add(btnLimpiar);
 
-        // PANEL SUPERIOR
-        JPanel panelSuperior = new JPanel(new BorderLayout(5, 5));
-        panelSuperior.setBackground(ConfiguracionApp.COLOR_FONDO);
+        JPanel panelSuperior = new JPanel(
+                new BorderLayout(5, 5)
+        );
 
+        panelSuperior.setBackground(ConfiguracionApp.COLOR_FONDO);
         panelSuperior.add(lblTitulo, BorderLayout.NORTH);
         panelSuperior.add(panelFormulario, BorderLayout.CENTER);
         panelSuperior.add(panelBotones, BorderLayout.SOUTH);
 
-        // TABLA
         String[] columnas = {
-            "ID", "Nombre", "DNI", "Teléfono"
+            "ID",
+            "Nombre",
+            "DNI",
+            "Teléfono"
         };
 
         modeloTabla = new DefaultTableModel(columnas, 0) {
@@ -161,213 +174,182 @@ public class ClientePanel extends JPanel {
 
         tablaClientes.getTableHeader().setReorderingAllowed(false);
 
-        // CARGAR LOS DATOS DEL CLIENTE AL SELECCIONAR UNA FILA
-        tablaClientes.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) {
-                cargarClienteSeleccionado();
-            }
-        });
+        JScrollPane scrollTabla = new JScrollPane(tablaClientes);
 
-        // OCULTAR ID SIN ELIMINARLO DEL MODELO
-        tablaClientes.removeColumn(
-                tablaClientes.getColumnModel().getColumn(0)
-        );
-
-        JScrollPane scroll = new JScrollPane(tablaClientes);
-
-        scroll.setBorder(
+        scrollTabla.setBorder(
                 BorderFactory.createTitledBorder("Listado de clientes")
         );
 
+        // El ID se conserva en el modelo, pero no se muestra.
+        tablaClientes.getColumnModel().getColumn(0).setMinWidth(0);
+        tablaClientes.getColumnModel().getColumn(0).setMaxWidth(0);
+        tablaClientes.getColumnModel().getColumn(0).setWidth(0);
+
         add(panelSuperior, BorderLayout.NORTH);
-        add(scroll, BorderLayout.CENTER);
+        add(scrollTabla, BorderLayout.CENTER);
     }
 
-    // AGREGAR CLIENTE
+    private void configurarBoton(JButton boton, Color color) {
+
+        boton.setFont(ConfiguracionApp.FUENTE_BOTON);
+        boton.setBackground(color);
+        boton.setForeground(Color.WHITE);
+        boton.setFocusPainted(false);
+        boton.setCursor(new Cursor(Cursor.HAND_CURSOR));
+    }
+
+    private void configurarEventos() {
+
+        btnAgregar.addActionListener(e -> agregarCliente());
+        btnModificar.addActionListener(e -> modificarCliente());
+        btnEliminar.addActionListener(e -> eliminarCliente());
+        btnLimpiar.addActionListener(e -> limpiarFormulario());
+
+        tablaClientes.getSelectionModel().addListSelectionListener(e -> {
+
+            if (!e.getValueIsAdjusting()) {
+                cargarDatosSeleccionados();
+                actualizarEstadoBotones();
+            }
+        });
+    }
+
+    private void actualizarEstadoBotones() {
+
+        boolean seleccionado = tablaClientes != null
+                && tablaClientes.getSelectedRow() != -1;
+
+        btnModificar.setEnabled(seleccionado);
+        btnEliminar.setEnabled(seleccionado);
+    }
+
     private void agregarCliente() {
 
-        String nombre = txtNombre.getText().trim();
-        String dni = txtDni.getText().trim();
-        String telefono = txtTelefono.getText().trim();
-
-        if (!validarDatos(nombre, dni, telefono)) {
+        if (!validarDatos()) {
             return;
         }
 
         try {
-            if (clienteDAO.buscarPorDni(dni).isPresent()) {
-                mostrarMensaje("Ya existe un cliente con ese DNI.");
-                txtDni.requestFocus();
-                return;
-            }
 
-            Cliente cliente = new Cliente(nombre, dni, telefono);
+            String nombre = txtNombre.getText().trim();
+            String dni = txtDni.getText().trim();
+            String telefono = txtTelefono.getText().trim();
 
-            clienteDAO.guardar(cliente);
+            Optional<Cliente> existente =
+                    clienteController.buscarPorDni(dni);
 
-            cargarClientes();
-
-            mostrarMensaje("Cliente registrado correctamente.");
-
-            limpiarCampos();
-
-        } catch (RuntimeException ex) {
-            mostrarError("No se pudo registrar el cliente.", ex);
-        }
-    }
-
-    // MODIFICAR CLIENTE
-    private void modificarCliente() {
-
-        int filaSeleccionada = tablaClientes.getSelectedRow();
-
-        if (filaSeleccionada == -1) {
-            mostrarMensaje("Seleccione un cliente de la tabla.");
-            return;
-        }
-
-        String nombre = txtNombre.getText().trim();
-        String dni = txtDni.getText().trim();
-        String telefono = txtTelefono.getText().trim();
-
-        if (!validarDatos(nombre, dni, telefono)) {
-            return;
-        }
-
-        int filaModelo = tablaClientes.convertRowIndexToModel(
-                filaSeleccionada
-        );
-
-        int idCliente = Integer.parseInt(
-                modeloTabla.getValueAt(filaModelo, 0).toString()
-        );
-
-        try {
-            // Verificar que el DNI no pertenezca a otro cliente.
-            java.util.Optional<Cliente> clienteExistente =
-                    clienteDAO.buscarPorDni(dni);
-
-            if (clienteExistente.isPresent()
-                    && clienteExistente.get().getIdCliente() != idCliente) {
-
-                mostrarMensaje("El DNI ingresado pertenece a otro cliente.");
-                txtDni.requestFocus();
+            if (existente.isPresent()) {
+                mostrarMensaje(
+                        "Ya existe un cliente con ese DNI.",
+                        "Advertencia",
+                        JOptionPane.WARNING_MESSAGE
+                );
                 return;
             }
 
             Cliente cliente = new Cliente(
-                    idCliente,
+                    0,
                     nombre,
                     dni,
                     telefono
             );
 
-            clienteDAO.actualizar(cliente);
+            clienteController.registrarCliente(cliente);
+
+            mostrarMensaje(
+                    "Cliente registrado correctamente.",
+                    "AutoRenta Express",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
 
             cargarClientes();
+            limpiarFormulario();
 
-            mostrarMensaje("Cliente modificado correctamente.");
-
-            limpiarCampos();
-
-        } catch (RuntimeException ex) {
-            mostrarError("No se pudo modificar el cliente.", ex);
+        } catch (Exception ex) {
+            mostrarError("No se pudo registrar el cliente.", ex);
         }
     }
 
-    // VALIDAR DATOS DEL FORMULARIO
-    private boolean validarDatos(
-            String nombre,
-            String dni,
-            String telefono) {
-
-        if (!Validador.esTextoValido(nombre)) {
-            mostrarMensaje("Ingrese el nombre del cliente.");
-            txtNombre.requestFocus();
-            return false;
-        }
-
-        if (!Validador.esDniValido(dni)) {
-            mostrarMensaje("El DNI debe tener exactamente 8 dígitos.");
-            txtDni.requestFocus();
-            return false;
-        }
-
-        if (!Validador.esTelefonoValido(telefono)) {
-            mostrarMensaje(
-                    "Ingrese un teléfono válido de 9 a 15 dígitos."
-            );
-            txtTelefono.requestFocus();
-            return false;
-        }
-
-        return true;
-    }
-
-    // CARGAR CLIENTES DESDE SQLITE
-    private void cargarClientes() {
-
-        try {
-            modeloTabla.setRowCount(0);
-
-            for (Cliente cliente : clienteDAO.listarTodos()) {
-
-                modeloTabla.addRow(new Object[]{
-                    cliente.getIdCliente(),
-                    cliente.getNombre(),
-                    cliente.getDni(),
-                    cliente.getTelefono()
-                });
-            }
-
-        } catch (RuntimeException ex) {
-            mostrarError("No se pudieron cargar los clientes.", ex);
-        }
-    }
-
-    // CARGAR DATOS AL SELECCIONAR UN CLIENTE
-    private void cargarClienteSeleccionado() {
+    private void modificarCliente() {
 
         int filaSeleccionada = tablaClientes.getSelectedRow();
 
         if (filaSeleccionada == -1) {
+            mostrarMensaje(
+                    "Seleccione un cliente de la tabla.",
+                    "Advertencia",
+                    JOptionPane.WARNING_MESSAGE
+            );
             return;
         }
 
-        int filaModelo = tablaClientes.convertRowIndexToModel(
-                filaSeleccionada
-        );
+        if (!validarDatos()) {
+            return;
+        }
 
-        txtNombre.setText(
-                modeloTabla.getValueAt(filaModelo, 1).toString()
-        );
+        try {
 
-        txtDni.setText(
-                modeloTabla.getValueAt(filaModelo, 2).toString()
-        );
+            int fila = tablaClientes.convertRowIndexToModel(
+                    filaSeleccionada
+            );
 
-        txtTelefono.setText(
-                modeloTabla.getValueAt(filaModelo, 3).toString()
-        );
+            int id = Integer.parseInt(
+                    modeloTabla.getValueAt(fila, 0).toString()
+            );
+
+            String nombre = txtNombre.getText().trim();
+            String dni = txtDni.getText().trim();
+            String telefono = txtTelefono.getText().trim();
+
+            Optional<Cliente> existente =
+                    clienteController.buscarPorDni(dni);
+
+            if (existente.isPresent()
+                    && existente.get().getIdCliente() != id) {
+
+                mostrarMensaje(
+                        "El DNI ingresado pertenece a otro cliente.",
+                        "Advertencia",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            Cliente cliente = new Cliente(
+                    id,
+                    nombre,
+                    dni,
+                    telefono
+            );
+
+            clienteController.modificarCliente(cliente);
+
+            mostrarMensaje(
+                    "Cliente modificado correctamente.",
+                    "AutoRenta Express",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            cargarClientes();
+            limpiarFormulario();
+
+        } catch (Exception ex) {
+            mostrarError("No se pudo modificar el cliente.", ex);
+        }
     }
 
-    // ELIMINAR CLIENTE
     private void eliminarCliente() {
 
         int filaSeleccionada = tablaClientes.getSelectedRow();
 
         if (filaSeleccionada == -1) {
-            mostrarMensaje("Seleccione un cliente de la tabla.");
+            mostrarMensaje(
+                    "Seleccione un cliente de la tabla.",
+                    "Advertencia",
+                    JOptionPane.WARNING_MESSAGE
+            );
             return;
         }
-
-        int filaModelo = tablaClientes.convertRowIndexToModel(
-                filaSeleccionada
-        );
-
-        int idCliente = Integer.parseInt(
-                modeloTabla.getValueAt(filaModelo, 0).toString()
-        );
 
         int respuesta = JOptionPane.showConfirmDialog(
                 this,
@@ -377,62 +359,183 @@ public class ClientePanel extends JPanel {
                 JOptionPane.QUESTION_MESSAGE
         );
 
-        if (respuesta == JOptionPane.YES_OPTION) {
+        if (respuesta != JOptionPane.YES_OPTION) {
+            return;
+        }
 
-            try {
-                clienteDAO.eliminar(idCliente);
+        try {
 
-                cargarClientes();
+            int fila = tablaClientes.convertRowIndexToModel(
+                    filaSeleccionada
+            );
 
-                mostrarMensaje("Cliente eliminado correctamente.");
+            int id = Integer.parseInt(
+                    modeloTabla.getValueAt(fila, 0).toString()
+            );
 
-                limpiarCampos();
+            clienteController.eliminarCliente(id);
 
-            } catch (RuntimeException ex) {
-                mostrarError(
-                        "No se pudo eliminar el cliente. "
-                        + "Puede estar relacionado con contratos.",
-                        ex
-                );
-            }
+            mostrarMensaje(
+                    "Cliente eliminado correctamente.",
+                    "AutoRenta Express",
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            cargarClientes();
+            limpiarFormulario();
+
+        } catch (Exception ex) {
+            mostrarError(
+                    "No se pudo eliminar el cliente. "
+                    + "Es posible que tenga contratos asociados.",
+                    ex
+            );
         }
     }
 
-    // LIMPIAR CAMPOS
-    public void limpiarCampos() {
+    private void cargarClientes() {
 
-        tablaClientes.clearSelection();
+        try {
+
+            // Primero se obtiene la información.
+            // Así se evita borrar la tabla si ocurre un error.
+            List<Cliente> clientes = clienteController.listarTodos();
+
+            modeloTabla.setRowCount(0);
+
+            if (clientes != null) {
+                for (Cliente cliente : clientes) {
+
+                    if (cliente == null) {
+                        continue;
+                    }
+
+                    modeloTabla.addRow(new Object[]{
+                        cliente.getIdCliente(),
+                        cliente.getNombre(),
+                        cliente.getDni(),
+                        cliente.getTelefono()
+                    });
+                }
+            }
+
+            actualizarEstadoBotones();
+
+        } catch (Exception ex) {
+            mostrarError("No se pudieron cargar los clientes.", ex);
+        }
+    }
+
+    private void cargarDatosSeleccionados() {
+
+        int filaSeleccionada = tablaClientes.getSelectedRow();
+
+        if (filaSeleccionada == -1) {
+            return;
+        }
+
+        int fila = tablaClientes.convertRowIndexToModel(
+                filaSeleccionada
+        );
+
+        txtNombre.setText(
+                modeloTabla.getValueAt(fila, 1).toString()
+        );
+
+        txtDni.setText(
+                modeloTabla.getValueAt(fila, 2).toString()
+        );
+
+        txtTelefono.setText(
+                modeloTabla.getValueAt(fila, 3).toString()
+        );
+    }
+
+    private boolean validarDatos() {
+
+        String nombre = txtNombre.getText().trim();
+        String dni = txtDni.getText().trim();
+        String telefono = txtTelefono.getText().trim();
+
+        if (nombre.isEmpty() || dni.isEmpty() || telefono.isEmpty()) {
+            mostrarMensaje(
+                    "Complete todos los campos.",
+                    "Advertencia",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return false;
+        }
+
+        if (!Validador.esTextoValido(nombre)) {
+            mostrarMensaje(
+                    "Ingrese un nombre válido.",
+                    "Advertencia",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            txtNombre.requestFocusInWindow();
+            return false;
+        }
+
+        if (!Validador.esDniValido(dni)) {
+            mostrarMensaje(
+                    "Ingrese un DNI válido de 8 dígitos.",
+                    "Advertencia",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            txtDni.requestFocusInWindow();
+            return false;
+        }
+
+        if (!Validador.esTelefonoValido(telefono)) {
+            mostrarMensaje(
+                    "Ingrese un número de teléfono válido.",
+                    "Advertencia",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            txtTelefono.requestFocusInWindow();
+            return false;
+        }
+
+        return true;
+    }
+
+    private void limpiarFormulario() {
 
         txtNombre.setText("");
         txtDni.setText("");
         txtTelefono.setText("");
 
+        tablaClientes.clearSelection();
+
+        actualizarEstadoBotones();
         txtNombre.requestFocusInWindow();
     }
 
-    // MENSAJES
-    private void mostrarMensaje(String mensaje) {
+    private void mostrarMensaje(
+            String mensaje,
+            String titulo,
+            int tipo
+    ) {
 
         JOptionPane.showMessageDialog(
                 this,
                 mensaje,
-                "AutoRenta Express",
-                JOptionPane.INFORMATION_MESSAGE
+                titulo,
+                tipo
         );
     }
 
-    private void mostrarError(String mensaje, RuntimeException ex) {
+    private void mostrarError(String mensaje, Exception ex) {
+
+        String detalle = ex.getMessage() == null
+                ? "Sin información adicional."
+                : ex.getMessage();
 
         JOptionPane.showMessageDialog(
                 this,
-                mensaje + "\nDetalle: " + ex.getMessage(),
-                "Error de AutoRenta Express",
+                mensaje + "\nDetalle: " + detalle,
+                "Error",
                 JOptionPane.ERROR_MESSAGE
         );
-    }
-
-    // ACCESO A LA TABLA
-    public JTable getTablaClientes() {
-        return tablaClientes;
     }
 }

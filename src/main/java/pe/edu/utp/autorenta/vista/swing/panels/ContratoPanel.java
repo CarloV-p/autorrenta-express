@@ -6,11 +6,9 @@ package pe.edu.utp.autorenta.vista.swing.panels;
 import java.awt.BorderLayout;
 import java.awt.GridLayout;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
-import java.time.format.DateTimeParseException;
 import java.util.List;
+
 import javax.swing.BorderFactory;
-import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -22,42 +20,31 @@ import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
-import pe.edu.utp.autorenta.config.ConfiguracionApp;
-import pe.edu.utp.autorenta.config.ConexionBD;
+import pe.edu.utp.autorenta.application.controller.AlquilerController;
+import pe.edu.utp.autorenta.application.controller.ClienteController;
+import pe.edu.utp.autorenta.application.controller.VehiculoController;
 
+import pe.edu.utp.autorenta.config.ConfiguracionApp;
+
+import pe.edu.utp.autorenta.domain.enums.EstadoContrato;
+import pe.edu.utp.autorenta.domain.enums.MetodoPago;
 import pe.edu.utp.autorenta.domain.enums.TipoContrato;
 import pe.edu.utp.autorenta.domain.enums.TipoCobro;
+
 import pe.edu.utp.autorenta.domain.model.Cliente;
 import pe.edu.utp.autorenta.domain.model.Vehiculo;
 import pe.edu.utp.autorenta.domain.model.ContratoAlquiler;
 import pe.edu.utp.autorenta.domain.model.ContratoCorporativo;
 
-import pe.edu.utp.autorenta.persistence.dao.ClienteDAO;
-import pe.edu.utp.autorenta.persistence.dao.VehiculoDAO;
-import pe.edu.utp.autorenta.persistence.dao.ConductorDAO;
-import pe.edu.utp.autorenta.persistence.dao.CoberturaDAO;
-import pe.edu.utp.autorenta.persistence.dao.ContratoDAO;
-
-import pe.edu.utp.autorenta.persistence.dao.impl.ClienteDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.VehiculoDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.ConductorDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.CoberturaDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.ContratoDAOImpl;
-
+import pe.edu.utp.autorenta.util.FechaUtil;
+import pe.edu.utp.autorenta.util.FormatoUtil;
 import pe.edu.utp.autorenta.util.Validador;
 
 public class ContratoPanel extends JPanel {
 
-    private static final DateTimeFormatter FORMATO_FECHA =
-            DateTimeFormatter.ofPattern("dd/MM/yyyy");
-
-    private ConexionBD conexion;
-
-    private ClienteDAO clienteDAO;
-    private VehiculoDAO vehiculoDAO;
-    private ConductorDAO conductorDAO;
-    private CoberturaDAO coberturaDAO;
-    private ContratoDAO contratoDAO;
+    private final AlquilerController alquilerController;
+    private final ClienteController clienteController;
+    private final VehiculoController vehiculoController;
 
     private JComboBox<Cliente> cmbCliente;
     private JComboBox<Vehiculo> cmbVehiculo;
@@ -70,6 +57,9 @@ public class ContratoPanel extends JPanel {
     private JTextField txtFechaFin;
     private JTextField txtImporte;
 
+    private JTextField txtKilometrajePactado;
+    private JTextField txtLimiteKilometrajeMensual;
+
     private JTable tablaContratos;
     private DefaultTableModel modeloTabla;
 
@@ -77,52 +67,37 @@ public class ContratoPanel extends JPanel {
     private JButton btnEliminar;
     private JButton btnLimpiar;
     private JButton btnActualizar;
+    private JButton btnFinalizar;
 
-    public ContratoPanel() {
-        configurarDAO();
+    public ContratoPanel(
+            AlquilerController alquilerController,
+            ClienteController clienteController,
+            VehiculoController vehiculoController) {
+
+        if (alquilerController == null
+                || clienteController == null
+                || vehiculoController == null) {
+            throw new IllegalArgumentException(
+                    "Los controladores del módulo de contratos son obligatorios."
+            );
+        }
+
+        this.alquilerController = alquilerController;
+        this.clienteController = clienteController;
+        this.vehiculoController = vehiculoController;
+
         inicializarComponentes();
         configurarEventos();
+        actualizarCamposCorporativos();
+        actualizarCamposKilometraje();
+
         cargarClientes();
         cargarVehiculos();
         cargarContratos();
     }
 
     // =========================================================
-    // CONEXION CON LOS DAO
-    // =========================================================
-
-    private void configurarDAO() {
-
-        try {
-            conexion = new ConexionBD();
-            conexion.inicializarEsquema();
-
-            clienteDAO = new ClienteDAOImpl(conexion);
-            vehiculoDAO = new VehiculoDAOImpl(conexion);
-            conductorDAO = new ConductorDAOImpl(conexion);
-            coberturaDAO = new CoberturaDAOImpl(conexion);
-
-            contratoDAO = new ContratoDAOImpl(
-                    conexion,
-                    clienteDAO,
-                    vehiculoDAO,
-                    conductorDAO,
-                    coberturaDAO
-            );
-
-        } catch (RuntimeException e) {
-            JOptionPane.showMessageDialog(
-                    this,
-                    "No se pudo conectar con la base de datos:\n"
-                    + e.getMessage(),
-                    "Error de conexión",
-                    JOptionPane.ERROR_MESSAGE
-            );
-        }
-    }
-
-    // =========================================================
-    // INTERFAZ GRAFICA
+    // INTERFAZ GRÁFICA
     // =========================================================
 
     private void inicializarComponentes() {
@@ -140,8 +115,6 @@ public class ContratoPanel extends JPanel {
         panelSuperior.add(titulo, BorderLayout.CENTER);
 
         add(panelSuperior, BorderLayout.NORTH);
-
-        // FORMULARIO
 
         JPanel panelFormulario = new JPanel(new GridLayout(0, 4, 10, 8));
         panelFormulario.setBackground(ConfiguracionApp.COLOR_BLANCO);
@@ -163,6 +136,22 @@ public class ContratoPanel extends JPanel {
         txtFechaFin = new JTextField();
         txtImporte = new JTextField();
 
+        txtKilometrajePactado = new JTextField();
+        txtLimiteKilometrajeMensual = new JTextField();
+
+        txtImporte.setEditable(false);
+        txtImporte.setToolTipText(
+                "El importe será calculado automáticamente al registrar el contrato."
+        );
+
+        txtKilometrajePactado.setToolTipText(
+                "Kilómetros permitidos durante todo el contrato."
+        );
+
+        txtLimiteKilometrajeMensual.setToolTipText(
+                "Kilómetros permitidos por cada mes del contrato."
+        );
+
         agregarCampo(panelFormulario, "Tipo de contrato:", cmbTipoContrato);
         agregarCampo(panelFormulario, "Tipo de cobro:", cmbTipoCobro);
 
@@ -175,37 +164,39 @@ public class ContratoPanel extends JPanel {
         agregarCampo(panelFormulario, "Fecha inicio (dd/MM/yyyy):", txtFechaInicio);
         agregarCampo(panelFormulario, "Fecha fin (dd/MM/yyyy):", txtFechaFin);
 
+        agregarCampo(panelFormulario, "Kilometraje pactado:", txtKilometrajePactado);
+        agregarCampo(panelFormulario, "Límite mensual (km):", txtLimiteKilometrajeMensual);
+
         agregarCampo(panelFormulario, "Importe total (S/):", txtImporte);
 
         configurarRenderizadores();
 
-        // BOTONES
-
         btnRegistrar = new JButton("Registrar contrato");
-        btnEliminar = new JButton("Eliminar contrato");
+        btnEliminar = new JButton("Cancelar contrato");
         btnLimpiar = new JButton("Limpiar");
         btnActualizar = new JButton("Actualizar lista");
+        btnFinalizar = new JButton("Finalizar alquiler");
 
         estilizarBoton(btnRegistrar, ConfiguracionApp.COLOR_EXITO);
         estilizarBoton(btnEliminar, ConfiguracionApp.COLOR_ERROR);
         estilizarBoton(btnLimpiar, ConfiguracionApp.COLOR_SECUNDARIO);
         estilizarBoton(btnActualizar, ConfiguracionApp.COLOR_PRIMARIO);
+        estilizarBoton(btnFinalizar, ConfiguracionApp.COLOR_EXITO);
 
-        JPanel panelBotones = new JPanel(new GridLayout(1, 4, 10, 8));
+        JPanel panelBotones = new JPanel(new GridLayout(1, 5, 10, 8));
         panelBotones.setBackground(ConfiguracionApp.COLOR_FONDO);
 
         panelBotones.add(btnRegistrar);
         panelBotones.add(btnEliminar);
         panelBotones.add(btnLimpiar);
         panelBotones.add(btnActualizar);
+        panelBotones.add(btnFinalizar);
 
         JPanel panelCentro = new JPanel(new BorderLayout(10, 10));
         panelCentro.setBackground(ConfiguracionApp.COLOR_FONDO);
 
         panelCentro.add(panelFormulario, BorderLayout.CENTER);
         panelCentro.add(panelBotones, BorderLayout.SOUTH);
-
-        // TABLA
 
         modeloTabla = new DefaultTableModel(
                 new Object[]{
@@ -232,10 +223,8 @@ public class ContratoPanel extends JPanel {
         tablaContratos = new JTable(modeloTabla);
         tablaContratos.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         tablaContratos.setRowHeight(25);
-
         tablaContratos.getTableHeader().setReorderingAllowed(false);
 
-        // Ocultar ID, pero conservarlo en el modelo.
         tablaContratos.removeColumn(
                 tablaContratos.getColumnModel().getColumn(0)
         );
@@ -254,7 +243,10 @@ public class ContratoPanel extends JPanel {
         add(panelContenido, BorderLayout.CENTER);
     }
 
-    private void agregarCampo(JPanel panel, String etiqueta, java.awt.Component campo) {
+    private void agregarCampo(
+            JPanel panel,
+            String etiqueta,
+            java.awt.Component campo) {
 
         JLabel label = new JLabel(etiqueta);
         label.setFont(ConfiguracionApp.FUENTE_NORMAL);
@@ -329,14 +321,17 @@ public class ContratoPanel extends JPanel {
     private void configurarEventos() {
 
         btnRegistrar.addActionListener(e -> registrarContrato());
-
-        btnEliminar.addActionListener(e -> eliminarContrato());
-
+        btnEliminar.addActionListener(e -> cancelarContrato());
         btnLimpiar.addActionListener(e -> limpiarFormulario());
-
         btnActualizar.addActionListener(e -> actualizarDatos());
+        btnFinalizar.addActionListener(e -> finalizarAlquiler());
 
-        cmbTipoContrato.addActionListener(e -> actualizarCamposCorporativos());
+        cmbTipoContrato.addActionListener(e -> {
+            actualizarCamposCorporativos();
+            actualizarCamposKilometraje();
+        });
+
+        cmbTipoCobro.addActionListener(e -> actualizarCamposKilometraje());
     }
 
     private void actualizarCamposCorporativos() {
@@ -354,19 +349,66 @@ public class ContratoPanel extends JPanel {
     }
 
     // =========================================================
-    // CARGAR CLIENTES
+    // CONFIGURAR CAMPOS DE KILOMETRAJE
+    // =========================================================
+
+    private void actualizarCamposKilometraje() {
+
+        TipoCobro cobro = (TipoCobro) cmbTipoCobro.getSelectedItem();
+
+        boolean kilometrajePorDia = cobro == TipoCobro.POR_DIA;
+
+        boolean limiteMensual = cobro == TipoCobro.MENSUAL_CORPORATIVO
+                && cmbTipoContrato.getSelectedItem() == TipoContrato.CORPORATIVO;
+
+        txtKilometrajePactado.setEnabled(kilometrajePorDia);
+        txtLimiteKilometrajeMensual.setEnabled(limiteMensual);
+
+        if (!kilometrajePorDia) {
+            txtKilometrajePactado.setText("");
+        }
+
+        if (!limiteMensual) {
+            txtLimiteKilometrajeMensual.setText("");
+        }
+    }
+
+    // =========================================================
+    // VALIDAR VALORES DE KILOMETRAJE
+    // =========================================================
+
+    private Double obtenerKilometraje(String valor) {
+
+        if (valor == null || valor.trim().isEmpty()) {
+            return null;
+        }
+
+        try {
+            double kilometros = Double.parseDouble(
+                    valor.trim().replace(',', '.')
+            );
+
+            if (!Double.isFinite(kilometros) || kilometros <= 0) {
+                return null;
+            }
+
+            return kilometros;
+
+        } catch (NumberFormatException e) {
+            return null;
+        }
+    }
+
+    // =========================================================
+    // CARGAR CLIENTES MEDIANTE CONTROLADOR
     // =========================================================
 
     private void cargarClientes() {
 
-        if (clienteDAO == null) {
-            return;
-        }
-
         try {
-            cmbCliente.removeAllItems();
+            List<Cliente> clientes = clienteController.listarTodos();
 
-            List<Cliente> clientes = clienteDAO.listarTodos();
+            cmbCliente.removeAllItems();
 
             for (Cliente cliente : clientes) {
                 cmbCliente.addItem(cliente);
@@ -388,31 +430,21 @@ public class ContratoPanel extends JPanel {
     }
 
     // =========================================================
-    // CARGAR VEHICULOS
+    // CARGAR VEHÍCULOS MEDIANTE CONTROLADOR
     // =========================================================
 
     private void cargarVehiculos() {
 
-        if (vehiculoDAO == null) {
-            return;
-        }
-
         try {
+            List<Vehiculo> vehiculos = vehiculoController.listarDisponibles();
+
             cmbVehiculo.removeAllItems();
 
-            List<Vehiculo> vehiculos = vehiculoDAO.listarTodos();
-
-            int disponibles = 0;
-
             for (Vehiculo vehiculo : vehiculos) {
-
-                if (vehiculo.estaDisponible()) {
-                    cmbVehiculo.addItem(vehiculo);
-                    disponibles++;
-                }
+                cmbVehiculo.addItem(vehiculo);
             }
 
-            if (disponibles == 0) {
+            if (vehiculos.isEmpty()) {
                 mostrarMensaje(
                         "No hay vehículos disponibles para registrar contratos.",
                         JOptionPane.WARNING_MESSAGE
@@ -428,18 +460,10 @@ public class ContratoPanel extends JPanel {
     }
 
     // =========================================================
-    // REGISTRAR CONTRATO
+    // REGISTRAR CONTRATO MEDIANTE ALQUILERCONTROLLER
     // =========================================================
 
     private void registrarContrato() {
-
-        if (contratoDAO == null || clienteDAO == null || vehiculoDAO == null) {
-            mostrarMensaje(
-                    "No se pudo inicializar la conexión con la base de datos.",
-                    JOptionPane.ERROR_MESSAGE
-            );
-            return;
-        }
 
         try {
 
@@ -450,81 +474,115 @@ public class ContratoPanel extends JPanel {
             TipoCobro cobro = (TipoCobro) cmbTipoCobro.getSelectedItem();
 
             if (cliente == null) {
-                mostrarMensaje("Selecciona un cliente registrado.", JOptionPane.WARNING_MESSAGE);
+                mostrarMensaje(
+                        "Selecciona un cliente registrado.",
+                        JOptionPane.WARNING_MESSAGE
+                );
                 return;
             }
 
             if (vehiculo == null) {
-                mostrarMensaje("Selecciona un vehículo disponible.", JOptionPane.WARNING_MESSAGE);
+                mostrarMensaje(
+                        "Selecciona un vehículo disponible.",
+                        JOptionPane.WARNING_MESSAGE
+                );
                 return;
             }
 
             if (tipo == null || cobro == null) {
-                mostrarMensaje("Selecciona el tipo de contrato y de cobro.", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-
-            if (!Validador.esNumeroPositivo(txtImporte.getText())) {
-                mostrarMensaje("El importe debe ser un número mayor que cero.", JOptionPane.WARNING_MESSAGE);
-                txtImporte.requestFocus();
-                return;
-            }
-
-            LocalDate fechaInicio;
-            LocalDate fechaFin;
-
-            try {
-                fechaInicio = LocalDate.parse(
-                        txtFechaInicio.getText().trim(),
-                        FORMATO_FECHA
-                );
-
-                fechaFin = LocalDate.parse(
-                        txtFechaFin.getText().trim(),
-                        FORMATO_FECHA
-                );
-
-            } catch (DateTimeParseException e) {
                 mostrarMensaje(
-                        "Las fechas deben tener el formato dd/MM/yyyy.\n"
-                        + "Ejemplo: 27/11/2026",
+                        "Selecciona el tipo de contrato y de cobro.",
                         JOptionPane.WARNING_MESSAGE
                 );
                 return;
             }
 
-            if (fechaFin.isBefore(fechaInicio)) {
+            if (cobro == TipoCobro.MENSUAL_CORPORATIVO
+                    && tipo != TipoContrato.CORPORATIVO) {
+
+                mostrarMensaje(
+                        "El alquiler mensual corporativo requiere un contrato de tipo CORPORATIVO.",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                cmbTipoContrato.requestFocus();
+                return;
+            }
+
+            LocalDate fechaInicio =
+                    FechaUtil.convertirAFecha(txtFechaInicio.getText());
+
+            LocalDate fechaFin =
+                    FechaUtil.convertirAFecha(txtFechaFin.getText());
+
+            if (fechaInicio == null || fechaFin == null) {
+                mostrarMensaje(
+                        "Las fechas deben tener el formato dd/MM/yyyy.\n"
+                        + "Ejemplo: 30/11/2026",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            if (!FechaUtil.esRangoValido(fechaInicio, fechaFin)) {
                 mostrarMensaje(
                         "La fecha de fin no puede ser anterior a la fecha de inicio.",
                         JOptionPane.WARNING_MESSAGE
                 );
+                txtFechaFin.requestFocus();
                 return;
             }
 
-            if (!vehiculo.estaDisponible()) {
+            List<Vehiculo> disponibles =
+                    vehiculoController.listarDisponiblesEnRango(
+                            fechaInicio,
+                            fechaFin
+                    );
+
+            boolean disponibleEnRango = disponibles.stream()
+                    .anyMatch(v -> v.getPlaca().equalsIgnoreCase(vehiculo.getPlaca()));
+
+            if (!disponibleEnRango) {
                 mostrarMensaje(
-                        "El vehículo seleccionado no está disponible.",
+                        "El vehículo seleccionado no está disponible "
+                        + "en las fechas indicadas.",
                         JOptionPane.WARNING_MESSAGE
                 );
                 cargarVehiculos();
                 return;
             }
 
-            // Comprobar si existe otro contrato activo en esas fechas.
-            if (contratoDAO.existeContratoActivoEnRango(
-                    vehiculo.getPlaca(),
-                    fechaInicio,
-                    fechaFin
-            )) {
-                mostrarMensaje(
-                        "El vehículo ya tiene un contrato activo "
-                        + "que se cruza con las fechas seleccionadas.",
-                        JOptionPane.WARNING_MESSAGE
-                );
-                return;
+            Double kilometrajePactado = null;
+            Double limiteMensual = null;
+
+            if (cobro == TipoCobro.POR_DIA) {
+
+                kilometrajePactado =
+                        obtenerKilometraje(txtKilometrajePactado.getText());
+
+                if (kilometrajePactado == null) {
+                    mostrarMensaje(
+                            "Ingresa un kilometraje pactado válido y mayor que cero.",
+                            JOptionPane.WARNING_MESSAGE
+                    );
+                    txtKilometrajePactado.requestFocus();
+                    return;
+                }
             }
 
-            double importe = Double.parseDouble(txtImporte.getText().trim());
+            if (cobro == TipoCobro.MENSUAL_CORPORATIVO) {
+
+                limiteMensual =
+                        obtenerKilometraje(txtLimiteKilometrajeMensual.getText());
+
+                if (limiteMensual == null) {
+                    mostrarMensaje(
+                            "Ingresa un límite mensual válido y mayor que cero.",
+                            JOptionPane.WARNING_MESSAGE
+                    );
+                    txtLimiteKilometrajeMensual.requestFocus();
+                    return;
+                }
+            }
 
             ContratoAlquiler contrato;
 
@@ -538,6 +596,7 @@ public class ContratoPanel extends JPanel {
                             "Ingresa la razón social de la empresa.",
                             JOptionPane.WARNING_MESSAGE
                     );
+                    txtRazonSocial.requestFocus();
                     return;
                 }
 
@@ -546,6 +605,7 @@ public class ContratoPanel extends JPanel {
                             "El RUC debe tener 11 dígitos y comenzar con 10 o 20.",
                             JOptionPane.WARNING_MESSAGE
                     );
+                    txtRuc.requestFocus();
                     return;
                 }
 
@@ -558,6 +618,15 @@ public class ContratoPanel extends JPanel {
                 );
 
                 corporativo.setRuc(ruc);
+
+                if (kilometrajePactado != null) {
+                    corporativo.setKilometrajePactado(kilometrajePactado);
+                }
+
+                if (limiteMensual != null) {
+                    corporativo.setLimiteKilometrajeMensual(limiteMensual);
+                }
+
                 contrato = corporativo;
 
             } else {
@@ -568,23 +637,37 @@ public class ContratoPanel extends JPanel {
                         fechaInicio,
                         fechaFin
                 );
+
+                if (kilometrajePactado != null) {
+                    contrato.setKilometrajePactado(kilometrajePactado);
+                }
             }
 
             contrato.setTipoCobro(cobro);
-            contrato.setMontoTotal(importe);
 
-            // El depósito y kilometraje pactado quedan en cero
-            // hasta que el usuario los gestione desde el módulo correspondiente.
+            ContratoAlquiler contratoRegistrado =
+                    alquilerController.crearContratoAlquiler(
+                            contrato,
+                            MetodoPago.EFECTIVO
+                    );
 
-            contratoDAO.guardar(contrato);
+            txtImporte.setText(
+                    FormatoUtil.formatearMoneda(
+                            contratoRegistrado.getMontoTotal()
+                    )
+            );
 
             mostrarMensaje(
                     "Contrato registrado correctamente.\n"
-                    + "Código: " + contrato.getIdContrato(),
+                    + "Código: " + contratoRegistrado.getIdContrato()
+                    + "\nImporte total: "
+                    + FormatoUtil.formatearMoneda(
+                            contratoRegistrado.getMontoTotal()
+                    )
+                    + "\nMétodo de pago: Efectivo",
                     JOptionPane.INFORMATION_MESSAGE
             );
 
-            limpiarFormulario();
             cargarContratos();
             cargarVehiculos();
 
@@ -598,20 +681,17 @@ public class ContratoPanel extends JPanel {
     }
 
     // =========================================================
-    // CARGAR CONTRATOS DESDE SQLITE
+    // CARGAR CONTRATOS MEDIANTE ALQUILERCONTROLLER
     // =========================================================
 
     private void cargarContratos() {
 
-        if (contratoDAO == null) {
-            return;
-        }
-
         try {
 
-            modeloTabla.setRowCount(0);
+            List<ContratoAlquiler> contratos =
+                    alquilerController.listarContratos();
 
-            List<ContratoAlquiler> contratos = contratoDAO.listarTodos();
+            modeloTabla.setRowCount(0);
 
             for (ContratoAlquiler contrato : contratos) {
 
@@ -635,10 +715,10 @@ public class ContratoPanel extends JPanel {
                     razonSocial,
                     ruc,
                     contrato.getVehiculo().getPlaca(),
-                    contrato.getFechaInicio().format(FORMATO_FECHA),
-                    contrato.getFechaFin().format(FORMATO_FECHA),
+                    FechaUtil.formatearFecha(contrato.getFechaInicio()),
+                    FechaUtil.formatearFecha(contrato.getFechaFin()),
                     contrato.getTipoCobro().getEtiqueta(),
-                    String.format("S/ %.2f", contrato.getMontoTotal()),
+                    FormatoUtil.formatearMoneda(contrato.getMontoTotal()),
                     contrato.getEstadoContrato().getEtiqueta()
                 });
             }
@@ -653,10 +733,10 @@ public class ContratoPanel extends JPanel {
     }
 
     // =========================================================
-    // ELIMINAR CONTRATO
+    // CANCELAR CONTRATO MEDIANTE ALQUILERCONTROLLER
     // =========================================================
 
-    private void eliminarContrato() {
+    private void cancelarContrato() {
 
         int fila = tablaContratos.getSelectedRow();
 
@@ -676,8 +756,8 @@ public class ContratoPanel extends JPanel {
 
         int confirmacion = JOptionPane.showConfirmDialog(
                 this,
-                "¿Estás seguro de eliminar el contrato seleccionado?",
-                "Confirmar eliminación",
+                "¿Estás seguro de cancelar el contrato seleccionado?",
+                "Confirmar cancelación",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.QUESTION_MESSAGE
         );
@@ -688,10 +768,10 @@ public class ContratoPanel extends JPanel {
 
         try {
 
-            contratoDAO.eliminar(idContrato);
+            alquilerController.cancelarAlquiler(idContrato);
 
             mostrarMensaje(
-                    "Contrato eliminado correctamente.",
+                    "Contrato cancelado correctamente.",
                     JOptionPane.INFORMATION_MESSAGE
             );
 
@@ -701,9 +781,132 @@ public class ContratoPanel extends JPanel {
         } catch (RuntimeException e) {
 
             mostrarMensaje(
-                    "No se pudo eliminar el contrato.\n"
-                    + "Puede tener pagos u otros registros asociados.\n\n"
-                    + e.getMessage(),
+                    "No se pudo cancelar el contrato:\n" + e.getMessage(),
+                    JOptionPane.ERROR_MESSAGE
+            );
+        }
+    }
+
+    // =========================================================
+    // FINALIZAR ALQUILER MEDIANTE ALQUILERCONTROLLER
+    // =========================================================
+
+    private void finalizarAlquiler() {
+
+        int fila = tablaContratos.getSelectedRow();
+
+        if (fila == -1) {
+            mostrarMensaje(
+                    "Selecciona un contrato de la tabla.",
+                    JOptionPane.WARNING_MESSAGE
+            );
+            return;
+        }
+
+        int filaModelo = tablaContratos.convertRowIndexToModel(fila);
+
+        int idContrato = Integer.parseInt(
+                modeloTabla.getValueAt(filaModelo, 0).toString()
+        );
+
+        try {
+
+            ContratoAlquiler contrato =
+                    alquilerController.buscarContratoPorId(idContrato)
+                            .orElse(null);
+
+            if (contrato == null) {
+                mostrarMensaje(
+                        "No se encontró el contrato seleccionado.",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            if (contrato.getEstadoContrato() != EstadoContrato.ACTIVO) {
+                mostrarMensaje(
+                        "Solo se pueden finalizar contratos activos.",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            String entrada = JOptionPane.showInputDialog(
+                    this,
+                    "Kilometraje inicial: "
+                    + contrato.getKilometrajeInicial()
+                    + "\nIngresa el kilometraje de devolución:",
+                    "Finalizar alquiler",
+                    JOptionPane.QUESTION_MESSAGE
+            );
+
+            if (entrada == null) {
+                return;
+            }
+
+            double kilometrajeDevolucion;
+
+            try {
+                kilometrajeDevolucion = Double.parseDouble(
+                        entrada.trim().replace(',', '.')
+                );
+            } catch (NumberFormatException e) {
+                mostrarMensaje(
+                        "Ingresa un kilometraje numérico válido.",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            if (!Double.isFinite(kilometrajeDevolucion)
+                    || kilometrajeDevolucion < contrato.getKilometrajeInicial()) {
+
+                mostrarMensaje(
+                        "El kilometraje de devolución no puede ser menor "
+                        + "que el kilometraje inicial.",
+                        JOptionPane.WARNING_MESSAGE
+                );
+                return;
+            }
+
+            int confirmacion = JOptionPane.showConfirmDialog(
+                    this,
+                    "¿Confirmas la devolución del vehículo con "
+                    + kilometrajeDevolucion + " km?",
+                    "Confirmar devolución",
+                    JOptionPane.YES_NO_OPTION,
+                    JOptionPane.QUESTION_MESSAGE
+            );
+
+            if (confirmacion != JOptionPane.YES_OPTION) {
+                return;
+            }
+
+            ContratoAlquiler contratoFinalizado =
+                    alquilerController.finalizarAlquiler(
+                            idContrato,
+                            kilometrajeDevolucion
+                    );
+
+            mostrarMensaje(
+                    "Alquiler finalizado correctamente.\n"
+                    + "Contrato: " + contratoFinalizado.getIdContrato()
+                    + "\nKilometraje de devolución: "
+                    + kilometrajeDevolucion
+                    + "\nImporte total: "
+                    + FormatoUtil.formatearMoneda(
+                            contratoFinalizado.getMontoTotal()
+                    ),
+                    JOptionPane.INFORMATION_MESSAGE
+            );
+
+            cargarContratos();
+            cargarVehiculos();
+
+        } catch (RuntimeException e) {
+
+            mostrarMensaje(
+                    "No se pudo finalizar el alquiler:\n" + e.getMessage(),
                     JOptionPane.ERROR_MESSAGE
             );
         }
@@ -714,6 +917,7 @@ public class ContratoPanel extends JPanel {
     // =========================================================
 
     private void actualizarDatos() {
+
         cargarClientes();
         cargarVehiculos();
         cargarContratos();
@@ -730,19 +934,14 @@ public class ContratoPanel extends JPanel {
 
     private void limpiarFormulario() {
 
-        if (cmbTipoContrato != null) {
-            cmbTipoContrato.setSelectedItem(TipoContrato.SIMPLE);
-        }
+        cmbTipoContrato.setSelectedItem(TipoContrato.SIMPLE);
+        cmbTipoCobro.setSelectedItem(TipoCobro.POR_DIA);
 
-        if (cmbTipoCobro != null) {
-            cmbTipoCobro.setSelectedItem(TipoCobro.POR_DIA);
-        }
-
-        if (cmbCliente != null && cmbCliente.getItemCount() > 0) {
+        if (cmbCliente.getItemCount() > 0) {
             cmbCliente.setSelectedIndex(0);
         }
 
-        if (cmbVehiculo != null && cmbVehiculo.getItemCount() > 0) {
+        if (cmbVehiculo.getItemCount() > 0) {
             cmbVehiculo.setSelectedIndex(0);
         }
 
@@ -751,8 +950,11 @@ public class ContratoPanel extends JPanel {
         txtFechaInicio.setText("");
         txtFechaFin.setText("");
         txtImporte.setText("");
+        txtKilometrajePactado.setText("");
+        txtLimiteKilometrajeMensual.setText("");
 
         actualizarCamposCorporativos();
+        actualizarCamposKilometraje();
     }
 
     // =========================================================

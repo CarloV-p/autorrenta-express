@@ -3,8 +3,19 @@ package pe.edu.utp.autorenta.vista.swing;
 
 // @author Marlee Lucero Romero Pequeña
 
+// Controladores encargados de comunicar la interfaz con la lógica de aplicación.
+import pe.edu.utp.autorenta.application.controller.AlquilerController;
+import pe.edu.utp.autorenta.application.controller.ClienteController;
+import pe.edu.utp.autorenta.application.controller.CoberturaController;
+import pe.edu.utp.autorenta.application.controller.ConductorController;
+import pe.edu.utp.autorenta.application.controller.MantenimientoController;
+import pe.edu.utp.autorenta.application.controller.VehiculoController;
+
+// Configuración general y enumeraciones del sistema.
 import pe.edu.utp.autorenta.config.ConfiguracionApp;
 import pe.edu.utp.autorenta.domain.enums.RolUsuario;
+
+// Paneles que conforman los módulos de la aplicación.
 import pe.edu.utp.autorenta.vista.swing.panels.VehiculoPanel;
 import pe.edu.utp.autorenta.vista.swing.panels.ClientePanel;
 import pe.edu.utp.autorenta.vista.swing.panels.ConductorPanel;
@@ -13,13 +24,22 @@ import pe.edu.utp.autorenta.vista.swing.panels.MantenimientoPanel;
 import pe.edu.utp.autorenta.vista.swing.panels.CoberturaPanel;
 import pe.edu.utp.autorenta.vista.swing.panels.ReportePanel;
 
+// Bibliotecas gráficas de Java Swing y AWT.
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import java.awt.*;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.RoundRectangle2D;
+import java.util.Objects;
 
+/**
+ * Ventana principal de AutoRenta Express.
+ *
+ * Centraliza la navegación entre los módulos del sistema,
+ * muestra los datos del usuario autenticado y controla
+ * las opciones disponibles según su rol.
+ */
 public class MainFrame extends JFrame {
 
     // ================= ATRIBUTOS =================
@@ -30,10 +50,19 @@ public class MainFrame extends JFrame {
     private final Runnable accionCerrarSesion;
     private final RolUsuario rolUsuario;
 
-    // Botón actualmente seleccionado.
+    // Controladores recibidos desde Main mediante inyección de dependencias.
+    private final VehiculoController vehiculoController;
+    private final ClienteController clienteController;
+    private final ConductorController conductorController;
+    private final AlquilerController alquilerController;
+    private final CoberturaController coberturaController;
+    private final MantenimientoController mantenimientoController;
+
+    // Guarda el botón actualmente seleccionado en el menú.
     private JButton botonActivo;
 
-    // Colores principales.
+    // ================= PALETA DE COLORES =================
+
     private final Color azulOscuro = new Color(20, 42, 68);
     private final Color azulPrincipal = new Color(32, 75, 115);
     private final Color azulClaro = new Color(230, 240, 249);
@@ -43,23 +72,18 @@ public class MainFrame extends JFrame {
     private final Color borde = new Color(225, 232, 239);
     private final Color azulSeleccionado = new Color(214, 231, 245);
 
-    // ================= CONSTRUCTORES =================
+    // ================= CONSTRUCTOR =================
 
-    // Constructor de compatibilidad.
-    public MainFrame(String nombreUsuario) {
-        this(nombreUsuario, RolUsuario.ADMINISTRADOR, () -> {});
-    }
-
-    // Mantiene compatibilidad con el constructor anterior.
-    public MainFrame(String nombreUsuario, Runnable accionCerrarSesion) {
-        this(nombreUsuario, RolUsuario.ADMINISTRADOR, accionCerrarSesion);
-    }
-
-    // Constructor principal.
     public MainFrame(
             String nombreUsuario,
             RolUsuario rolUsuario,
-            Runnable accionCerrarSesion) {
+            Runnable accionCerrarSesion,
+            VehiculoController vehiculoController,
+            ClienteController clienteController,
+            ConductorController conductorController,
+            AlquilerController alquilerController,
+            CoberturaController coberturaController,
+            MantenimientoController mantenimientoController) {
 
         if (rolUsuario == null) {
             throw new IllegalArgumentException(
@@ -68,12 +92,55 @@ public class MainFrame extends JFrame {
         }
 
         this.rolUsuario = rolUsuario;
+
         this.accionCerrarSesion = accionCerrarSesion != null
                 ? accionCerrarSesion
                 : () -> {};
 
+        this.vehiculoController = Objects.requireNonNull(
+                vehiculoController,
+                "El VehiculoController no puede ser nulo."
+        );
+
+        this.clienteController = Objects.requireNonNull(
+                clienteController,
+                "El ClienteController no puede ser nulo."
+        );
+
+        this.conductorController = Objects.requireNonNull(
+                conductorController,
+                "El ConductorController no puede ser nulo."
+        );
+
+        this.alquilerController = Objects.requireNonNull(
+                alquilerController,
+                "El AlquilerController no puede ser nulo."
+        );
+
+        this.coberturaController = Objects.requireNonNull(
+                coberturaController,
+                "El CoberturaController no puede ser nulo."
+        );
+
+        this.mantenimientoController = Objects.requireNonNull(
+                mantenimientoController,
+                "El MantenimientoController no puede ser nulo."
+        );
+
         configurarVentana();
         inicializarComponentes(nombreUsuario);
+    }
+
+    // ================= CONTROL DE ROLES =================
+
+    /**
+     * Comprueba si el usuario autenticado tiene el rol administrador.
+     *
+     * Este método permite centralizar las restricciones de acceso
+     * a los módulos exclusivos del administrador.
+     */
+    private boolean esAdministrador() {
+        return rolUsuario == RolUsuario.ADMINISTRADOR;
     }
 
     // ================= CONFIGURACIÓN DE VENTANA =================
@@ -94,30 +161,73 @@ public class MainFrame extends JFrame {
         JPanel panelPrincipal = new JPanel(new BorderLayout());
         panelPrincipal.setBackground(fondo);
 
-        // Encabezado superior.
         JPanel panelEncabezado = crearEncabezado(nombreUsuario);
-
-        // Menú lateral.
         JPanel panelMenu = crearMenuLateral();
 
-        // Panel central con CardLayout.
         cardLayout = new CardLayout();
         panelContenido = new JPanel(cardLayout);
         panelContenido.setBackground(fondo);
 
-        // Registrar módulos.
+        // Los módulos comunes están disponibles para ambos roles.
         panelContenido.add(
                 crearPanelInicio(nombreUsuario),
                 "Inicio"
         );
 
-        panelContenido.add(new VehiculoPanel(), "Vehículos");
-        panelContenido.add(new ClientePanel(), "Clientes");
-        panelContenido.add(new ConductorPanel(), "Conductores");
-        panelContenido.add(new ContratoPanel(), "Contratos");
-        panelContenido.add(new MantenimientoPanel(), "Mantenimientos");
-        panelContenido.add(new CoberturaPanel(), "Coberturas");
-        panelContenido.add(new ReportePanel(), "Reportes");
+        panelContenido.add(
+                new VehiculoPanel(vehiculoController),
+                "Vehículos"
+        );
+
+        panelContenido.add(
+                new ClientePanel(clienteController),
+                "Clientes"
+        );
+
+        panelContenido.add(
+                new ConductorPanel(conductorController),
+                "Conductores"
+        );
+
+        panelContenido.add(
+                new ContratoPanel(
+                        alquilerController,
+                        clienteController,
+                        vehiculoController
+                ),
+                "Contratos"
+        );
+
+        panelContenido.add(
+                new CoberturaPanel(coberturaController),
+                "Coberturas"
+        );
+
+        /*
+         * Los módulos de Mantenimientos y Reportes se registran
+         * únicamente cuando el usuario tiene rol Administrador.
+         */
+        if (esAdministrador()) {
+
+            panelContenido.add(
+                    new MantenimientoPanel(
+                            mantenimientoController,
+                            vehiculoController
+                    ),
+                    "Mantenimientos"
+            );
+
+            panelContenido.add(
+                    new ReportePanel(
+                            vehiculoController,
+                            clienteController,
+                            alquilerController,
+                            mantenimientoController,
+                            coberturaController
+                    ),
+                    "Reportes"
+            );
+        }
 
         panelPrincipal.add(panelEncabezado, BorderLayout.NORTH);
         panelPrincipal.add(panelMenu, BorderLayout.WEST);
@@ -125,6 +235,7 @@ public class MainFrame extends JFrame {
 
         setContentPane(panelPrincipal);
 
+        // La aplicación siempre inicia mostrando la pantalla de inicio.
         cardLayout.show(panelContenido, "Inicio");
     }
 
@@ -138,7 +249,6 @@ public class MainFrame extends JFrame {
                 new EmptyBorder(16, 25, 16, 25)
         );
 
-        // Nombre del sistema.
         JPanel panelMarca = new JPanel();
         panelMarca.setOpaque(false);
         panelMarca.setLayout(
@@ -160,7 +270,6 @@ public class MainFrame extends JFrame {
         panelMarca.add(Box.createVerticalStrut(3));
         panelMarca.add(subtitulo);
 
-        // Información de usuario.
         JPanel panelUsuario = new JPanel();
         panelUsuario.setOpaque(false);
         panelUsuario.setLayout(
@@ -209,7 +318,6 @@ public class MainFrame extends JFrame {
                 new EmptyBorder(22, 13, 18, 13)
         );
 
-        // Título del menú.
         JPanel encabezadoMenu = new JPanel();
         encabezadoMenu.setOpaque(false);
         encabezadoMenu.setLayout(
@@ -232,22 +340,36 @@ public class MainFrame extends JFrame {
         encabezadoMenu.add(Box.createVerticalStrut(5));
         encabezadoMenu.add(descripcionMenu);
 
-        // Opciones del menú.
+        // El número de filas se ajusta al rol para evitar espacios innecesarios.
+        int cantidadOpciones = esAdministrador() ? 8 : 6;
+
         JPanel opciones = new JPanel(
-                new GridLayout(0, 1, 0, 9)
+                new GridLayout(cantidadOpciones, 1, 0, 9)
         );
         opciones.setOpaque(false);
 
-        agregarBotonMenu(opciones, "⌂   Inicio", "Inicio");
+        agregarBotonMenu(opciones, "🏠   Inicio", "Inicio");
         agregarBotonMenu(opciones, "🚗   Vehículos", "Vehículos");
-        agregarBotonMenu(opciones, "👥   Clientes", "Clientes");
-        agregarBotonMenu(opciones, "♟   Conductores", "Conductores");
-        agregarBotonMenu(opciones, "▤   Contratos", "Contratos");
-        agregarBotonMenu(opciones, "⚙   Mantenimientos", "Mantenimientos");
-        agregarBotonMenu(opciones, "✚   Coberturas", "Coberturas");
-        agregarBotonMenu(opciones, "▥   Reportes", "Reportes");
+        agregarBotonMenu(opciones, "👤   Clientes", "Clientes");
+        agregarBotonMenu(opciones, "🪪   Conductores", "Conductores");
+        agregarBotonMenu(opciones, "📄   Contratos", "Contratos");
+        agregarBotonMenu(opciones, "🛡   Coberturas", "Coberturas");
 
-        // Separador y cierre de sesión.
+        // Estas opciones son exclusivas del administrador.
+        if (esAdministrador()) {
+            agregarBotonMenu(
+                    opciones,
+                    "🛠   Mantenimientos",
+                    "Mantenimientos"
+            );
+
+            agregarBotonMenu(
+                    opciones,
+                    "📊   Reportes",
+                    "Reportes"
+            );
+        }
+
         JPanel parteInferior = new JPanel();
         parteInferior.setOpaque(false);
         parteInferior.setLayout(
@@ -258,7 +380,7 @@ public class MainFrame extends JFrame {
         separador.setForeground(new Color(210, 220, 230));
 
         JButton botonCerrar = crearBotonMenu(
-                "⇥   Cerrar sesión",
+                "↪   Cerrar sesión",
                 null
         );
 
@@ -314,13 +436,13 @@ public class MainFrame extends JFrame {
                 )
         );
 
-        // Estilo inicial de Inicio.
         if ("Inicio".equals(nombrePanel)) {
             botonActivo = boton;
             boton.setBackground(azulSeleccionado);
             boton.setForeground(azulPrincipal);
         }
 
+        // Efecto visual al pasar el cursor por los botones.
         boton.addMouseListener(new MouseAdapter() {
 
             @Override
@@ -353,7 +475,6 @@ public class MainFrame extends JFrame {
         return boton;
     }
 
-    // Resalta la opción seleccionada.
     private void seleccionarBoton(JButton boton) {
 
         if (botonActivo != null) {
@@ -369,9 +490,33 @@ public class MainFrame extends JFrame {
 
     // ================= NAVEGACIÓN =================
 
+    /**
+     * Muestra el módulo seleccionado.
+     *
+     * También comprueba los permisos antes de cambiar de pantalla,
+     * evitando el acceso a módulos restringidos para el agente.
+     */
     private void ejecutarOpcion(String nombrePanel) {
 
-        // Los dos roles tienen acceso a todos los módulos.
+        if (nombrePanel == null) {
+            return;
+        }
+
+        // El agente no puede ingresar a Mantenimientos ni Reportes.
+        if (!esAdministrador()
+                && ("Mantenimientos".equals(nombrePanel)
+                || "Reportes".equals(nombrePanel))) {
+
+            JOptionPane.showMessageDialog(
+                    this,
+                    "No tienes permisos para acceder a este módulo.",
+                    "Acceso restringido",
+                    JOptionPane.WARNING_MESSAGE
+            );
+
+            return;
+        }
+
         cardLayout.show(panelContenido, nombrePanel);
     }
 
@@ -385,7 +530,6 @@ public class MainFrame extends JFrame {
                 new EmptyBorder(25, 28, 23, 28)
         );
 
-        // Encabezado de bienvenida.
         JPanel panelSuperior = new JPanel();
         panelSuperior.setOpaque(false);
         panelSuperior.setLayout(
@@ -414,12 +558,13 @@ public class MainFrame extends JFrame {
         panelSuperior.add(Box.createVerticalStrut(7));
         panelSuperior.add(subtitulo);
 
-        // Banner.
         JPanel banner = crearBanner(nombreUsuario);
 
-        // Tarjetas informativas.
+        // El administrador visualiza cuatro tarjetas y el agente tres.
+        int cantidadTarjetas = esAdministrador() ? 4 : 3;
+
         JPanel panelTarjetas = new JPanel(
-                new GridLayout(1, 4, 13, 0)
+                new GridLayout(1, cantidadTarjetas, 13, 0)
         );
         panelTarjetas.setOpaque(false);
 
@@ -437,7 +582,7 @@ public class MainFrame extends JFrame {
                         "CLIENTES",
                         "Atención al cliente",
                         "Consulta y administra la información de clientes.",
-                        "👥"
+                        "👤"
                 )
         );
 
@@ -450,16 +595,18 @@ public class MainFrame extends JFrame {
                 )
         );
 
-        panelTarjetas.add(
-                crearTarjeta(
-                        "MANTENIMIENTOS",
-                        "Control preventivo",
-                        "Registra y consulta el mantenimiento de la flota.",
-                        "⚙"
-                )
-        );
+        // La tarjeta de mantenimiento es exclusiva del administrador.
+        if (esAdministrador()) {
+            panelTarjetas.add(
+                    crearTarjeta(
+                            "MANTENIMIENTOS",
+                            "Control preventivo",
+                            "Registra y consulta el mantenimiento de la flota.",
+                            "🛠"
+                    )
+            );
+        }
 
-        // Zona central.
         JPanel centro = new JPanel(
                 new BorderLayout(0, 22)
         );
@@ -468,7 +615,6 @@ public class MainFrame extends JFrame {
         centro.add(banner, BorderLayout.NORTH);
         centro.add(panelTarjetas, BorderLayout.CENTER);
 
-        // Pie de pantalla.
         JPanel pie = new JPanel(new BorderLayout());
         pie.setOpaque(false);
 
@@ -717,11 +863,11 @@ public class MainFrame extends JFrame {
             int x = 15;
             int y = 75;
 
-            // Sombra.
+            // Sombra del automóvil.
             g2.setColor(new Color(10, 25, 42, 75));
             g2.fillOval(x + 15, y + 48, 220, 22);
 
-            // Techo.
+            // Techo del vehículo.
             Polygon techo = new Polygon();
 
             techo.addPoint(x + 55, y + 15);
@@ -749,13 +895,12 @@ public class MainFrame extends JFrame {
                     x + 15, y + 12, 235, 48, 25, 25
             );
 
-            // Detalle lateral.
             g2.setColor(new Color(120, 170, 205));
             g2.fillRoundRect(
                     x + 20, y + 18, 225, 5, 5, 5
             );
 
-            // Faros.
+            // Luces.
             g2.setColor(new Color(255, 225, 130));
             g2.fillRoundRect(
                     x + 237, y + 29, 12, 10, 5, 5
@@ -771,7 +916,7 @@ public class MainFrame extends JFrame {
             g2.fillOval(x + 48, y + 45, 43, 43);
             g2.fillOval(x + 175, y + 45, 43, 43);
 
-            // Centros.
+            // Centros de las ruedas.
             g2.setColor(new Color(180, 200, 215));
             g2.fillOval(x + 60, y + 57, 19, 19);
             g2.fillOval(x + 187, y + 57, 19, 19);
@@ -798,6 +943,7 @@ public class MainFrame extends JFrame {
 
         if (respuesta == JOptionPane.YES_OPTION) {
 
+            // Cierra la ventana principal y ejecuta el retorno al login.
             dispose();
 
             accionCerrarSesion.run();

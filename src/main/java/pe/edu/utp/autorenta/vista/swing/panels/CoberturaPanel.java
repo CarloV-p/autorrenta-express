@@ -4,9 +4,12 @@ package pe.edu.utp.autorenta.vista.swing.panels;
 // @author Marlee Lucero Romero Pequeña
 
 import java.awt.BorderLayout;
-import java.awt.Font;
+import java.awt.Color;
+import java.awt.Cursor;
 import java.awt.GridLayout;
 import java.util.List;
+import java.util.Optional;
+
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -19,15 +22,14 @@ import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.table.DefaultTableModel;
 
-import pe.edu.utp.autorenta.config.ConexionBD;
+import pe.edu.utp.autorenta.application.controller.CoberturaController;
+import pe.edu.utp.autorenta.config.ConfiguracionApp;
 import pe.edu.utp.autorenta.domain.enums.TipoCobertura;
 import pe.edu.utp.autorenta.domain.model.CoberturaSeguro;
-import pe.edu.utp.autorenta.persistence.dao.CoberturaDAO;
-import pe.edu.utp.autorenta.persistence.dao.impl.CoberturaDAOImpl;
 
 public class CoberturaPanel extends JPanel {
 
-    private CoberturaDAO coberturaDAO;
+    private final CoberturaController coberturaController;
 
     private JComboBox<TipoCobertura> cmbTipo;
     private JTextField txtNombre;
@@ -44,47 +46,85 @@ public class CoberturaPanel extends JPanel {
 
     private int idSeleccionado = -1;
 
-    public CoberturaPanel() {
+    public CoberturaPanel(CoberturaController coberturaController) {
+
+        if (coberturaController == null) {
+            throw new IllegalArgumentException(
+                    "El CoberturaController no puede ser nulo."
+            );
+        }
+
+        this.coberturaController = coberturaController;
+
         inicializarComponentes();
-        inicializarPersistencia();
         cargarCoberturas();
     }
 
-    // Construye la interfaz del módulo.
+    // ================= INTERFAZ =================
+
     private void inicializarComponentes() {
 
         setLayout(new BorderLayout(10, 10));
+        setBackground(ConfiguracionApp.COLOR_FONDO);
+        setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        JLabel titulo = new JLabel(
+                "GESTIÓN DE COBERTURAS Y EXTRAS"
+        );
 
-        JLabel titulo = new JLabel("GESTIÓN DE COBERTURAS Y EXTRAS");
-        titulo.setFont(new Font("Arial", Font.BOLD, 20));
+        titulo.setFont(ConfiguracionApp.FUENTE_TITULO);
+        titulo.setForeground(ConfiguracionApp.COLOR_PRIMARIO);
 
-        JPanel panelSuperior = new JPanel(new BorderLayout(10, 10));
+        JPanel panelSuperior = new JPanel(
+                new BorderLayout(10, 10)
+        );
 
+        panelSuperior.setBackground(ConfiguracionApp.COLOR_FONDO);
         panelSuperior.add(titulo, BorderLayout.NORTH);
 
-        JPanel formulario = new JPanel(new GridLayout(3, 2, 10, 10));
+        JPanel formulario = new JPanel(
+                new GridLayout(3, 2, 10, 10)
+        );
 
+        formulario.setBackground(ConfiguracionApp.COLOR_BLANCO);
         formulario.setBorder(
-                BorderFactory.createTitledBorder("Datos de la cobertura")
+                BorderFactory.createTitledBorder(
+                        "Datos de la cobertura"
+                )
         );
 
         cmbTipo = new JComboBox<>(TipoCobertura.values());
         txtNombre = new JTextField();
         txtCosto = new JTextField();
 
-        formulario.add(new JLabel("Tipo de cobertura:"));
+        JLabel lblTipo = new JLabel("Tipo de cobertura:");
+        JLabel lblNombre = new JLabel("Nombre:");
+        JLabel lblCosto = new JLabel("Costo por día (S/):");
+
+        lblTipo.setFont(ConfiguracionApp.FUENTE_NORMAL);
+        lblNombre.setFont(ConfiguracionApp.FUENTE_NORMAL);
+        lblCosto.setFont(ConfiguracionApp.FUENTE_NORMAL);
+
+        cmbTipo.setFont(ConfiguracionApp.FUENTE_NORMAL);
+        txtNombre.setFont(ConfiguracionApp.FUENTE_NORMAL);
+        txtCosto.setFont(ConfiguracionApp.FUENTE_NORMAL);
+
+        txtNombre.setToolTipText(
+                "Ingrese el nombre de la cobertura."
+        );
+
+        txtCosto.setToolTipText(
+                "Ingrese un costo numérico. Puede usar punto o coma decimal."
+        );
+
+        formulario.add(lblTipo);
         formulario.add(cmbTipo);
-
-        formulario.add(new JLabel("Nombre:"));
+        formulario.add(lblNombre);
         formulario.add(txtNombre);
-
-        formulario.add(new JLabel("Costo por día (S/):"));
+        formulario.add(lblCosto);
         formulario.add(txtCosto);
 
         panelSuperior.add(formulario, BorderLayout.CENTER);
-
         add(panelSuperior, BorderLayout.NORTH);
 
         // Tabla de coberturas.
@@ -105,20 +145,79 @@ public class CoberturaPanel extends JPanel {
 
         tabla = new JTable(modeloTabla);
 
-        tabla.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        tabla.setRowHeight(25);
+        tabla.setSelectionMode(
+                ListSelectionModel.SINGLE_SELECTION
+        );
+
+        tabla.setRowHeight(28);
+        tabla.setFont(ConfiguracionApp.FUENTE_NORMAL);
+        tabla.setBackground(ConfiguracionApp.COLOR_BLANCO);
+        tabla.setForeground(ConfiguracionApp.COLOR_TEXTO);
+        tabla.setGridColor(new Color(220, 225, 230));
+
+        tabla.getTableHeader().setFont(
+                ConfiguracionApp.FUENTE_BOTON
+        );
+
+        tabla.getTableHeader().setBackground(
+                ConfiguracionApp.COLOR_PRIMARIO
+        );
+
+        tabla.getTableHeader().setForeground(
+                ConfiguracionApp.COLOR_BLANCO
+        );
+
         tabla.getTableHeader().setReorderingAllowed(false);
 
-        add(new JScrollPane(tabla), BorderLayout.CENTER);
+        JScrollPane scrollTabla = new JScrollPane(tabla);
+
+        scrollTabla.getViewport().setBackground(
+                ConfiguracionApp.COLOR_BLANCO
+        );
+
+        scrollTabla.setBorder(
+                BorderFactory.createTitledBorder(
+                        "Listado de coberturas"
+                )
+        );
+
+        add(scrollTabla, BorderLayout.CENTER);
 
         // Botones.
         JPanel panelBotones = new JPanel();
+
+        panelBotones.setBackground(ConfiguracionApp.COLOR_FONDO);
 
         btnRegistrar = new JButton("Registrar");
         btnActualizar = new JButton("Actualizar");
         btnEliminar = new JButton("Eliminar");
         btnLimpiar = new JButton("Limpiar");
         btnRecargar = new JButton("Recargar");
+
+        configurarBoton(
+                btnRegistrar,
+                ConfiguracionApp.COLOR_PRIMARIO
+        );
+
+        configurarBoton(
+                btnActualizar,
+                ConfiguracionApp.COLOR_SECUNDARIO
+        );
+
+        configurarBoton(
+                btnEliminar,
+                ConfiguracionApp.COLOR_ERROR
+        );
+
+        configurarBoton(
+                btnLimpiar,
+                new Color(127, 140, 141)
+        );
+
+        configurarBoton(
+                btnRecargar,
+                ConfiguracionApp.COLOR_EXITO
+        );
 
         panelBotones.add(btnRegistrar);
         panelBotones.add(btnActualizar);
@@ -128,16 +227,28 @@ public class CoberturaPanel extends JPanel {
 
         add(panelBotones, BorderLayout.SOUTH);
 
-        // Estado inicial de los botones.
-        btnActualizar.setEnabled(false);
-        btnEliminar.setEnabled(false);
+        restablecerBotones();
 
         // Eventos.
-        btnRegistrar.addActionListener(e -> registrarCobertura());
-        btnActualizar.addActionListener(e -> actualizarCobertura());
-        btnEliminar.addActionListener(e -> eliminarCobertura());
-        btnLimpiar.addActionListener(e -> limpiarFormulario());
-        btnRecargar.addActionListener(e -> cargarCoberturas());
+        btnRegistrar.addActionListener(
+                e -> registrarCobertura()
+        );
+
+        btnActualizar.addActionListener(
+                e -> actualizarCobertura()
+        );
+
+        btnEliminar.addActionListener(
+                e -> eliminarCobertura()
+        );
+
+        btnLimpiar.addActionListener(
+                e -> limpiarFormulario()
+        );
+
+        btnRecargar.addActionListener(
+                e -> cargarCoberturas()
+        );
 
         tabla.getSelectionModel().addListSelectionListener(e -> {
             if (!e.getValueIsAdjusting()) {
@@ -146,36 +257,102 @@ public class CoberturaPanel extends JPanel {
         });
     }
 
-    // Inicializa la conexión y el DAO.
-    private void inicializarPersistencia() {
+    // ================= ESTILO DE BOTONES =================
+
+    private void configurarBoton(JButton boton, Color color) {
+
+        boton.setFont(ConfiguracionApp.FUENTE_BOTON);
+        boton.setBackground(color);
+        boton.setForeground(ConfiguracionApp.COLOR_BLANCO);
+        boton.setFocusPainted(false);
+        boton.setBorderPainted(false);
+        boton.setOpaque(true);
+        boton.setCursor(
+                new Cursor(Cursor.HAND_CURSOR)
+        );
+    }
+
+    // ================= ESTADO DE BOTONES =================
+
+    private void restablecerBotones() {
+
+        btnRegistrar.setEnabled(true);
+        btnActualizar.setEnabled(false);
+        btnEliminar.setEnabled(false);
+    }
+
+    private void activarBotonesSeleccion() {
+
+        btnRegistrar.setEnabled(false);
+        btnActualizar.setEnabled(true);
+        btnEliminar.setEnabled(true);
+    }
+
+    // ================= VALIDAR DATOS =================
+
+    private boolean validarNombre() {
+
+        String nombre = txtNombre.getText().trim();
+
+        if (nombre.isEmpty()) {
+            mostrarError("Ingresa el nombre de la cobertura.");
+            txtNombre.requestFocusInWindow();
+            return false;
+        }
+
+        return true;
+    }
+
+    private Double obtenerCosto() {
+
+        String costoTexto = txtCosto.getText()
+                .trim()
+                .replace(",", ".");
+
+        if (costoTexto.isEmpty()) {
+            mostrarError("Ingresa el costo por día.");
+            txtCosto.requestFocusInWindow();
+            return null;
+        }
 
         try {
-            ConexionBD conexion = new ConexionBD();
 
-            conexion.inicializarEsquema();
+            double costo = Double.parseDouble(costoTexto);
 
-            coberturaDAO = new CoberturaDAOImpl(conexion);
+            if (!Double.isFinite(costo) || costo < 0) {
+                mostrarError(
+                        "El costo debe ser un número válido y no negativo."
+                );
 
-        } catch (Exception ex) {
+                txtCosto.requestFocusInWindow();
+                return null;
+            }
+
+            return costo;
+
+        } catch (NumberFormatException ex) {
+
             mostrarError(
-                    "No se pudo conectar con la base de datos:\n"
-                    + ex.getMessage()
+                    "Ingresa un costo numérico válido."
             );
+
+            txtCosto.requestFocusInWindow();
+            return null;
         }
     }
 
-    // Carga las coberturas registradas en la base de datos.
+    // ================= CARGAR COBERTURAS =================
+
     private void cargarCoberturas() {
 
-        if (coberturaDAO == null) {
-            return;
-        }
-
         try {
-            modeloTabla.setRowCount(0);
 
+            // Primero se consulta la información.
             List<CoberturaSeguro> coberturas =
-                    coberturaDAO.listarTodos();
+                    coberturaController.listarCoberturas();
+
+            // La tabla se limpia solo si la consulta fue exitosa.
+            modeloTabla.setRowCount(0);
 
             for (CoberturaSeguro cobertura : coberturas) {
 
@@ -187,7 +364,8 @@ public class CoberturaPanel extends JPanel {
                 });
             }
 
-        } catch (Exception ex) {
+        } catch (RuntimeException ex) {
+
             mostrarError(
                     "No se pudieron cargar las coberturas:\n"
                     + ex.getMessage()
@@ -195,42 +373,37 @@ public class CoberturaPanel extends JPanel {
         }
     }
 
-    // Registra una nueva cobertura.
+    // ================= REGISTRAR =================
+
     private void registrarCobertura() {
 
-        if (coberturaDAO == null) {
-            mostrarError("No existe conexión con la base de datos.");
+        TipoCobertura tipo =
+                (TipoCobertura) cmbTipo.getSelectedItem();
+
+        if (tipo == null) {
+            mostrarError("Selecciona un tipo de cobertura.");
+            cmbTipo.requestFocusInWindow();
+            return;
+        }
+
+        if (!validarNombre()) {
+            return;
+        }
+
+        Double costo = obtenerCosto();
+
+        if (costo == null) {
             return;
         }
 
         try {
-            TipoCobertura tipo =
-                    (TipoCobertura) cmbTipo.getSelectedItem();
 
             String nombre = txtNombre.getText().trim();
-
-            String costoTexto = txtCosto.getText()
-                    .trim()
-                    .replace(",", ".");
-
-            if (tipo == null || nombre.isEmpty() || costoTexto.isEmpty()) {
-                mostrarError("Completa todos los campos.");
-                return;
-            }
-
-            double costo = Double.parseDouble(costoTexto);
-
-            if (!Double.isFinite(costo) || costo < 0) {
-                mostrarError(
-                        "El costo debe ser un número válido y no negativo."
-                );
-                return;
-            }
 
             CoberturaSeguro cobertura =
                     new CoberturaSeguro(tipo, nombre, costo);
 
-            coberturaDAO.guardar(cobertura);
+            coberturaController.registrarCobertura(cobertura);
 
             JOptionPane.showMessageDialog(
                     this,
@@ -242,104 +415,103 @@ public class CoberturaPanel extends JPanel {
             limpiarFormulario();
             cargarCoberturas();
 
-        } catch (NumberFormatException ex) {
-
-            mostrarError("Ingresa un costo numérico válido.");
-
-        } catch (Exception ex) {
+        } catch (RuntimeException ex) {
 
             mostrarError(
-                    "No se pudo registrar la cobertura.\n"
-                    + "Comprueba que no exista otra cobertura del mismo tipo.\n\n"
+                    "No se pudo registrar la cobertura:\n"
                     + ex.getMessage()
             );
         }
     }
 
-    // Carga los datos de la cobertura seleccionada.
+    // ================= SELECCIONAR =================
+
     private void seleccionarCobertura() {
 
         int fila = tabla.getSelectedRow();
 
         if (fila < 0) {
+            limpiarFormulario();
             return;
         }
 
         try {
+
             int filaModelo = tabla.convertRowIndexToModel(fila);
 
             idSeleccionado = Integer.parseInt(
                     modeloTabla.getValueAt(filaModelo, 0).toString()
             );
 
-            CoberturaSeguro cobertura = coberturaDAO
-                    .buscarPorId(idSeleccionado)
-                    .orElse(null);
+            Optional<CoberturaSeguro> resultado =
+                    coberturaController.buscarCoberturaPorId(
+                            idSeleccionado
+                    );
 
-            if (cobertura == null) {
-                mostrarError("No se encontró la cobertura seleccionada.");
+            if (resultado.isEmpty()) {
+
+                mostrarError(
+                        "No se encontró la cobertura seleccionada."
+                );
+
                 limpiarFormulario();
                 cargarCoberturas();
                 return;
             }
 
-            cmbTipo.setSelectedItem(cobertura.getTipo());
+            CoberturaSeguro cobertura = resultado.get();
 
+            cmbTipo.setSelectedItem(cobertura.getTipo());
             txtNombre.setText(cobertura.getNombre());
 
             txtCosto.setText(
                     String.valueOf(cobertura.getCostoPorDia())
             );
 
-            // El tipo no se modifica porque es único en la base de datos.
+            // Se conserva el tipo seleccionado durante la actualización.
             cmbTipo.setEnabled(false);
 
-            btnRegistrar.setEnabled(false);
-            btnActualizar.setEnabled(true);
-            btnEliminar.setEnabled(true);
+            activarBotonesSeleccion();
 
-        } catch (Exception ex) {
+        } catch (RuntimeException ex) {
+
             mostrarError(
                     "No se pudo seleccionar la cobertura:\n"
                     + ex.getMessage()
             );
+
+            limpiarFormulario();
         }
     }
 
-    // Actualiza el nombre y el costo de una cobertura.
+    // ================= ACTUALIZAR =================
+
     private void actualizarCobertura() {
 
-        if (idSeleccionado == -1 || coberturaDAO == null) {
+        if (idSeleccionado == -1) {
             mostrarError("Selecciona una cobertura de la tabla.");
             return;
         }
 
+        if (!validarNombre()) {
+            return;
+        }
+
+        Double costo = obtenerCosto();
+
+        if (costo == null) {
+            return;
+        }
+
         try {
-            String nombre = txtNombre.getText().trim();
 
-            String costoTexto = txtCosto.getText()
-                    .trim()
-                    .replace(",", ".");
+            Optional<CoberturaSeguro> resultado =
+                    coberturaController.buscarCoberturaPorId(
+                            idSeleccionado
+                    );
 
-            if (nombre.isEmpty() || costoTexto.isEmpty()) {
-                mostrarError("Completa el nombre y el costo.");
-                return;
-            }
+            if (resultado.isEmpty()) {
 
-            double costo = Double.parseDouble(costoTexto);
-
-            if (!Double.isFinite(costo) || costo < 0) {
-                mostrarError(
-                        "El costo debe ser un número válido y no negativo."
-                );
-                return;
-            }
-
-            CoberturaSeguro cobertura = coberturaDAO
-                    .buscarPorId(idSeleccionado)
-                    .orElse(null);
-
-            if (cobertura == null) {
                 mostrarError("La cobertura ya no existe.");
 
                 limpiarFormulario();
@@ -347,10 +519,12 @@ public class CoberturaPanel extends JPanel {
                 return;
             }
 
-            cobertura.setNombre(nombre);
+            CoberturaSeguro cobertura = resultado.get();
+
+            cobertura.setNombre(txtNombre.getText().trim());
             cobertura.setCostoPorDia(costo);
 
-            coberturaDAO.actualizar(cobertura);
+            coberturaController.actualizarCobertura(cobertura);
 
             JOptionPane.showMessageDialog(
                     this,
@@ -362,11 +536,7 @@ public class CoberturaPanel extends JPanel {
             limpiarFormulario();
             cargarCoberturas();
 
-        } catch (NumberFormatException ex) {
-
-            mostrarError("Ingresa un costo numérico válido.");
-
-        } catch (Exception ex) {
+        } catch (RuntimeException ex) {
 
             mostrarError(
                     "No se pudo actualizar la cobertura:\n"
@@ -375,10 +545,11 @@ public class CoberturaPanel extends JPanel {
         }
     }
 
-    // Elimina la cobertura seleccionada.
+    // ================= ELIMINAR =================
+
     private void eliminarCobertura() {
 
-        if (idSeleccionado == -1 || coberturaDAO == null) {
+        if (idSeleccionado == -1) {
             mostrarError("Selecciona una cobertura de la tabla.");
             return;
         }
@@ -396,7 +567,10 @@ public class CoberturaPanel extends JPanel {
         }
 
         try {
-            coberturaDAO.eliminar(idSeleccionado);
+
+            coberturaController.eliminarCobertura(
+                    idSeleccionado
+            );
 
             JOptionPane.showMessageDialog(
                     this,
@@ -408,7 +582,7 @@ public class CoberturaPanel extends JPanel {
             limpiarFormulario();
             cargarCoberturas();
 
-        } catch (Exception ex) {
+        } catch (RuntimeException ex) {
 
             mostrarError(
                     "No se pudo eliminar la cobertura.\n"
@@ -418,12 +592,11 @@ public class CoberturaPanel extends JPanel {
         }
     }
 
-    // Limpia el formulario y restablece los botones.
+    // ================= LIMPIAR FORMULARIO =================
+
     private void limpiarFormulario() {
 
         idSeleccionado = -1;
-
-        tabla.clearSelection();
 
         cmbTipo.setEnabled(true);
         cmbTipo.setSelectedIndex(0);
@@ -431,12 +604,15 @@ public class CoberturaPanel extends JPanel {
         txtNombre.setText("");
         txtCosto.setText("");
 
-        btnRegistrar.setEnabled(true);
-        btnActualizar.setEnabled(false);
-        btnEliminar.setEnabled(false);
+        restablecerBotones();
+
+        if (tabla.getSelectedRow() != -1) {
+            tabla.clearSelection();
+        }
     }
 
-    // Muestra mensajes de error.
+    // ================= MENSAJES =================
+
     private void mostrarError(String mensaje) {
 
         JOptionPane.showMessageDialog(
@@ -445,5 +621,9 @@ public class CoberturaPanel extends JPanel {
                 "Módulo de Coberturas",
                 JOptionPane.ERROR_MESSAGE
         );
+    }
+
+    public JTable getTabla() {
+        return tabla;
     }
 }
