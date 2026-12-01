@@ -4,9 +4,14 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import pe.edu.utp.autorenta.application.service.ClienteService;
+import pe.edu.utp.autorenta.application.service.ConductorService;
+import pe.edu.utp.autorenta.application.service.ContratoService;
 import pe.edu.utp.autorenta.application.service.MantenimientoService;
+import pe.edu.utp.autorenta.application.service.PagoService;
 import pe.edu.utp.autorenta.application.service.TarifaService;
-import pe.edu.utp.autorenta.config.ConexionBD;
+import pe.edu.utp.autorenta.application.service.ValidacionLicenciaService;
+import pe.edu.utp.autorenta.application.service.VehiculoService;
 import pe.edu.utp.autorenta.domain.enums.EstadoContrato;
 import pe.edu.utp.autorenta.domain.enums.MetodoPago;
 import pe.edu.utp.autorenta.domain.enums.TipoCobertura;
@@ -18,92 +23,63 @@ import pe.edu.utp.autorenta.domain.model.Cliente;
 import pe.edu.utp.autorenta.domain.model.CoberturaSeguro;
 import pe.edu.utp.autorenta.domain.model.Conductor;
 import pe.edu.utp.autorenta.domain.model.ContratoAlquiler;
+import pe.edu.utp.autorenta.domain.model.ContratoCorporativo;
 import pe.edu.utp.autorenta.domain.model.Cotizacion;
 import pe.edu.utp.autorenta.domain.model.Pago;
 import pe.edu.utp.autorenta.domain.model.Vehiculo;
-import pe.edu.utp.autorenta.persistence.dao.ClienteDAO;
+import pe.edu.utp.autorenta.patrones.creacional.builder.ContratoCorporativoBuilder;
 import pe.edu.utp.autorenta.persistence.dao.CoberturaDAO;
-import pe.edu.utp.autorenta.persistence.dao.ConductorDAO;
 import pe.edu.utp.autorenta.persistence.dao.ContratoDAO;
-import pe.edu.utp.autorenta.persistence.dao.PagoDAO;
-import pe.edu.utp.autorenta.persistence.dao.VehiculoDAO;
-import pe.edu.utp.autorenta.persistence.dao.impl.ClienteDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.CoberturaDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.ConductorDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.ContratoDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.PagoDAOImpl;
-import pe.edu.utp.autorenta.persistence.dao.impl.VehiculoDAOImpl;
 
-// Patrón GoF: Facade (Unifica y simplifica los subsistemas de alquiler, pagos, tarifas y mantenimiento)
-// Principios SOLID: SRP (orquesta el flujo de contratación) y DIP (depende de interfaces DAO y servicios)
+// Patrón GoF: Facade (Orquesta los servicios de los Perfiles 2, 3 y 4: Factory, Builder, Singleton, Adapter, Strategy, Decorator y Observer)
+// Principios SOLID: SRP (flujo macro de contratación) y DIP (inyección exclusiva por constructor)
 // GRASP: Bajo Acoplamiento, Alta Cohesión e Indirección
 // Autor: Chamorro Casani Oscar Gonzalo
 public class RentaVehiculoFacade {
 
-    private final VehiculoDAO vehiculoDAO;
-    private final ClienteDAO clienteDAO;
-    private final ConductorDAO conductorDAO;
-    private final CoberturaDAO coberturaDAO;
-    private final ContratoDAO contratoDAO;
-    private final PagoDAO pagoDAO;
+    private final ContratoService contratoService;
+    private final VehiculoService vehiculoService;
+    private final ClienteService clienteService;
+    private final ConductorService conductorService;
+    private final PagoService pagoService;
+    private final ValidacionLicenciaService validacionLicenciaService;
     private final TarifaService tarifaService;
     private final MantenimientoService mantenimientoService;
+    private final ContratoDAO contratoDAO;
+    private final CoberturaDAO coberturaDAO;
 
-    public RentaVehiculoFacade() {
-        this(crearConexionInicializada());
-    }
-
-    public RentaVehiculoFacade(ConexionBD conexion) {
-        if (conexion == null) {
-            throw new DatosInvalidosException("La conexión a la base de datos no puede ser nula.");
-        }
-        this.vehiculoDAO = new VehiculoDAOImpl(conexion);
-        this.clienteDAO = new ClienteDAOImpl(conexion);
-        this.conductorDAO = new ConductorDAOImpl(conexion);
-        this.coberturaDAO = new CoberturaDAOImpl(conexion);
-        this.contratoDAO = new ContratoDAOImpl(conexion, this.clienteDAO, this.vehiculoDAO, this.conductorDAO, this.coberturaDAO);
-        this.pagoDAO = new PagoDAOImpl(conexion);
-        this.tarifaService = new TarifaService();
-        this.mantenimientoService = new MantenimientoService(conexion);
-    }
-
-    // Constructor con Inyección de Dependencias (DIP)
-    public RentaVehiculoFacade(VehiculoDAO vehiculoDAO,
-                               ClienteDAO clienteDAO,
-                               ConductorDAO conductorDAO,
-                               CoberturaDAO coberturaDAO,
-                               ContratoDAO contratoDAO,
-                               PagoDAO pagoDAO,
+    // Constructor con Inyección de Dependencias estricta (DIP)
+    public RentaVehiculoFacade(ContratoService contratoService,
+                               VehiculoService vehiculoService,
+                               ClienteService clienteService,
+                               ConductorService conductorService,
+                               PagoService pagoService,
+                               ValidacionLicenciaService validacionLicenciaService,
                                TarifaService tarifaService,
-                               MantenimientoService mantenimientoService) {
-        if (vehiculoDAO == null || clienteDAO == null || conductorDAO == null || coberturaDAO == null
-                || contratoDAO == null || pagoDAO == null || tarifaService == null || mantenimientoService == null) {
+                               MantenimientoService mantenimientoService,
+                               ContratoDAO contratoDAO,
+                               CoberturaDAO coberturaDAO) {
+        if (contratoService == null || vehiculoService == null || clienteService == null
+                || conductorService == null || pagoService == null || validacionLicenciaService == null
+                || tarifaService == null || mantenimientoService == null
+                || contratoDAO == null || coberturaDAO == null) {
             throw new DatosInvalidosException("Ninguna dependencia de RentaVehiculoFacade puede ser nula.");
         }
-        this.vehiculoDAO = vehiculoDAO;
-        this.clienteDAO = clienteDAO;
-        this.conductorDAO = conductorDAO;
-        this.coberturaDAO = coberturaDAO;
-        this.contratoDAO = contratoDAO;
-        this.pagoDAO = pagoDAO;
+        this.contratoService = contratoService;
+        this.vehiculoService = vehiculoService;
+        this.clienteService = clienteService;
+        this.conductorService = conductorService;
+        this.pagoService = pagoService;
+        this.validacionLicenciaService = validacionLicenciaService;
         this.tarifaService = tarifaService;
         this.mantenimientoService = mantenimientoService;
-    }
-
-    private static ConexionBD crearConexionInicializada() {
-        ConexionBD bd = new ConexionBD();
-        bd.inicializarEsquema();
-        return bd;
+        this.contratoDAO = contratoDAO;
+        this.coberturaDAO = coberturaDAO;
     }
 
     public Cotizacion cotizarAlquiler(String placa, LocalDate fechaInicio, LocalDate fechaFin,
                                       TipoCobro tipoCobro, List<TipoCobertura> tiposCobertura) {
-        if (placa == null || placa.isBlank()) {
-            throw new DatosInvalidosException("Debe especificar la placa del vehículo para cotizar.");
-        }
-        Vehiculo vehiculo = vehiculoDAO.buscarPorId(placa.trim().toUpperCase())
-                .orElseThrow(() -> new DatosInvalidosException("No existe el vehículo con placa: " + placa));
-
+        Vehiculo vehiculo = buscarVehiculoEnFlota(placa);
         List<CoberturaSeguro> coberturas = resolverCoberturasPorTipo(tiposCobertura);
         return tarifaService.generarCotizacion(vehiculo, fechaInicio, fechaFin, tipoCobro, coberturas);
     }
@@ -113,54 +89,60 @@ public class RentaVehiculoFacade {
         return tarifaService.generarCotizacion(vehiculo, fechaInicio, fechaFin, tipoCobro, coberturas);
     }
 
-    // Ejecuta todo el proceso de alquiler: validaciones, cálculo con Strategy, guardado en BD y pago
+    // Flujo completo: Adapter (licencias) -> Strategy + Decorator (tarifa) -> Singleton/DAO (contrato) -> Pago con compensación
     public ContratoAlquiler registrarAlquiler(ContratoAlquiler contrato, MetodoPago metodoPago) {
         if (contrato == null) {
             throw new DatosInvalidosException("El contrato a registrar no puede ser nulo.");
         }
 
-        // 1. Verificar disponibilidad del vehículo
-        Vehiculo vehiculoBD = vehiculoDAO.buscarPorId(contrato.getVehiculo().getPlaca())
-                .orElseThrow(() -> new DatosInvalidosException("El vehículo " + contrato.getVehiculo().getPlaca() + " no está registrado."));
+        asegurarFlotaSincronizada();
+        Vehiculo vehiculoFlota = buscarVehiculoEnFlota(contrato.getVehiculo().getPlaca());
 
-        if (!vehiculoBD.estaDisponible() || contratoDAO.existeContratoActivoEnRango(
-                vehiculoBD.getPlaca(), contrato.getFechaInicio(), contrato.getFechaFin())) {
-            throw new VehiculoNoDisponibleException(vehiculoBD.getPlaca());
+        if (!vehiculoFlota.estaDisponible() || contratoDAO.existeContratoActivoEnRango(
+                vehiculoFlota.getPlaca(), contrato.getFechaInicio(), contrato.getFechaFin())) {
+            throw new VehiculoNoDisponibleException(vehiculoFlota.getPlaca());
         }
 
-        // 2. Asegurar persistencia del cliente
+        // 1. Asegurar cliente persistido mediante ClienteService
         Cliente cliente = asegurarClientePersistido(contrato.getCliente());
         contrato.setCliente(cliente);
+        contrato.setVehiculo(vehiculoFlota);
 
-        // 3. Validar licencias y asegurar persistencia de conductores
+        // 2. Validar licencias con Adapter (ValidacionLicenciaService) y asegurar conductores persistidos
         validarYAsegurarConductores(contrato);
 
-        // 4. Sincronizar coberturas con catálogo
+        // 3. Sincronizar coberturas con el catálogo
         sincronizarCoberturasConCatalogo(contrato);
 
-        // 5. Calcular tarifa y depósito usando TarifaService (Strategy)
-        contrato.setKilometrajeInicial(vehiculoBD.getKilometraje());
+        // 4. Calcular monto final aplicando Strategy + Decorator
+        contrato.setKilometrajeInicial(vehiculoFlota.getKilometraje());
+        
+        // Asegura un límite de kilometraje pactado por defecto cuando se cobra POR_DIA (evita kmPactado = 0)
+        if (contrato.getTipoCobro() == TipoCobro.POR_DIA && contrato.getKilometrajePactado() <= 0) {
+            contrato.setKilometrajePactado(150.0 * contrato.getDiasAlquiler());
+        }
+        
         tarifaService.calcularMontoContrato(contrato);
 
-        // 6. Guardar contrato en base de datos
-        ContratoAlquiler contratoGuardado = contratoDAO.guardar(contrato);
+        // 5. Reservar en Singleton (GestorCentralFlota) y guardar contrato + estado ALQUILADO en BD
+        ContratoAlquiler contratoGuardado = contratoService.registrarContrato(contrato);
 
-        // 7. Cambiar estado del vehículo a ALQUILADO
-        vehiculoBD.marcarAlquilado();
-        vehiculoDAO.actualizar(vehiculoBD);
-        contratoGuardado.setVehiculo(vehiculoBD);
-
-        // 8. Registrar pago inicial
+        // 6. Registrar pago inicial con compensación si falla para evitar estado inconsistente
         if (contratoGuardado.getMontoTotal() > 0) {
             MetodoPago metodoEfectivo = metodoPago != null ? metodoPago : MetodoPago.EFECTIVO;
-            Pago pago = new Pago(contratoGuardado.getIdContrato(), LocalDate.now(),
-                    contratoGuardado.getMontoTotal(), metodoEfectivo);
-            pagoDAO.registrar(pago);
+            try {
+                pagoService.registrarPago(contratoGuardado.getIdContrato(),
+                        contratoGuardado.getMontoTotal(), metodoEfectivo);
+            } catch (RuntimeException ex) {
+                revertirRegistroAlquiler(contratoGuardado, vehiculoFlota);
+                throw ex;
+            }
         }
 
         return contratoGuardado;
     }
 
+    // Registra un contrato simple usando Factory Method a través de ContratoService
     public ContratoAlquiler registrarAlquilerSimple(String dniCliente, String placa,
                                                     LocalDate fechaInicio, LocalDate fechaFin,
                                                     TipoCobro tipoCobro, List<String> dnisConductores,
@@ -169,22 +151,21 @@ public class RentaVehiculoFacade {
         if (dniCliente == null || dniCliente.isBlank()) {
             throw new DatosInvalidosException("El DNI del cliente es obligatorio.");
         }
-        if (placa == null || placa.isBlank()) {
-            throw new DatosInvalidosException("La placa del vehículo es obligatoria.");
-        }
 
-        Cliente cliente = clienteDAO.buscarPorDni(dniCliente.trim())
+        Cliente cliente = clienteService.buscarPorDni(dniCliente.trim())
                 .orElseThrow(() -> new DatosInvalidosException("No se encontró un cliente con DNI: " + dniCliente));
-        Vehiculo vehiculo = vehiculoDAO.buscarPorId(placa.trim().toUpperCase())
-                .orElseThrow(() -> new DatosInvalidosException("No se encontró un vehículo con placa: " + placa));
+        Vehiculo vehiculo = buscarVehiculoEnFlota(placa);
 
-        ContratoAlquiler contrato = new ContratoAlquiler(cliente, vehiculo, fechaInicio, fechaFin);
-        contrato.setTipoCobro(tipoCobro != null ? tipoCobro : TipoCobro.POR_DIA);
+        // Crea el contrato mediante el Factory Method correspondiente al TipoVehiculo
+        ContratoAlquiler contrato = contratoService.crearContrato(cliente, vehiculo, fechaInicio, fechaFin);
+        if (tipoCobro != null) {
+            contrato.setTipoCobro(tipoCobro);
+        }
 
         if (dnisConductores != null) {
             for (String dniCond : dnisConductores) {
                 if (dniCond != null && !dniCond.isBlank()) {
-                    Conductor conductor = conductorDAO.buscarPorDni(dniCond.trim())
+                    Conductor conductor = conductorService.buscarPorDni(dniCond.trim())
                             .orElseThrow(() -> new DatosInvalidosException("No existe conductor con DNI: " + dniCond));
                     contrato.agregarConductor(conductor);
                 }
@@ -198,39 +179,60 @@ public class RentaVehiculoFacade {
         return registrarAlquiler(contrato, metodoPago);
     }
 
-    // Finaliza el alquiler, cobra exceso de km si aplica y actualiza el odómetro disparando el Observer
+    // Registra un contrato corporativo multitramo usando el Builder a través de ContratoService
+    public ContratoCorporativo registrarAlquilerCorporativo(ContratoCorporativoBuilder builder,
+                                                            MetodoPago metodoPago) {
+        if (builder == null) {
+            throw new DatosInvalidosException("El builder del contrato corporativo es obligatorio.");
+        }
+        ContratoCorporativo contrato = contratoService.crearContratoCorporativo(builder);
+        return (ContratoCorporativo) registrarAlquiler(contrato, metodoPago);
+    }
+
+    // Finaliza el alquiler, recalcula exceso de km, cobra diferencia, libera en BD/Singleton y dispara Observer
     public ContratoAlquiler finalizarAlquilerYActualizarKilometraje(int idContrato,
                                                                     double kilometrajeDevolucion,
                                                                     MetodoPago metodoPagoDiferencia) {
-        ContratoAlquiler contrato = contratoDAO.buscarPorId(idContrato)
+        ContratoAlquiler contrato = contratoService.buscarPorId(idContrato)
                 .orElseThrow(() -> new DatosInvalidosException("No existe el contrato con ID: " + idContrato));
 
+        // Validar kilometraje contra el odómetro actual del vehículo ANTES de modificar el contrato
+        String placa = contrato.getVehiculo().getPlaca();
+        Vehiculo vehiculo = buscarVehiculoEnFlota(placa);
+        if (kilometrajeDevolucion < vehiculo.getKilometraje()) {
+            throw new DatosInvalidosException("El kilometraje de devolución (" + kilometrajeDevolucion
+                    + ") no puede ser menor al kilometraje actual del vehículo (" + vehiculo.getKilometraje() + ").");
+        }
+
+        EstadoContrato estadoPrevio = contrato.getEstadoContrato();
+        Double kmFinalPrevio = contrato.getKilometrajeFinal();
         double montoInicial = contrato.getMontoTotal();
 
-        // 1. Finalizar contrato registrando kilometraje de devolución
         contrato.finalizar(kilometrajeDevolucion);
-
-        // 2. Recalcular tarifa con Strategy por posible exceso de kilometraje
         double montoFinal = tarifaService.calcularMontoContrato(contrato);
         contratoDAO.actualizar(contrato);
 
-        // 3. Registrar pago diferencial si hubo exceso de kilometraje
         double diferencia = montoFinal - montoInicial;
         if (diferencia > 0.01) {
             MetodoPago metodo = metodoPagoDiferencia != null ? metodoPagoDiferencia : MetodoPago.EFECTIVO;
-            pagoDAO.registrar(new Pago(contrato.getIdContrato(), LocalDate.now(), diferencia, metodo));
+            try {
+                pagoService.registrarPago(contrato.getIdContrato(), diferencia, metodo);
+            } catch (RuntimeException ex) {
+                // Compensa el estado del contrato si falla el cobro del recargo
+                contrato.setEstadoContrato(estadoPrevio);
+                contrato.setKilometrajeFinal(kmFinalPrevio);
+                contrato.setMontoTotal(montoInicial);
+                contratoDAO.actualizar(contrato);
+                throw ex;
+            }
         }
 
-        // 4. Liberar vehículo a DISPONIBLE y verificar alerta de mantenimiento (Observer)
-        String placa = contrato.getVehiculo().getPlaca();
-        Vehiculo vehiculo = vehiculoDAO.buscarPorId(placa)
-                .orElseThrow(() -> new DatosInvalidosException("No existe el vehículo con placa: " + placa));
         vehiculo.marcarDisponible();
-        vehiculoDAO.actualizar(vehiculo);
+        vehiculoService.actualizar(vehiculo);
 
         mantenimientoService.actualizarKilometrajeYVerificar(placa, kilometrajeDevolucion);
 
-        vehiculoDAO.buscarPorId(placa).ifPresent(contrato::setVehiculo);
+        contrato.setVehiculo(buscarVehiculoEnFlota(placa));
         return contrato;
     }
 
@@ -239,20 +241,19 @@ public class RentaVehiculoFacade {
     }
 
     public void cancelarAlquiler(int idContrato) {
-        ContratoAlquiler contrato = contratoDAO.buscarPorId(idContrato)
+        ContratoAlquiler contrato = contratoService.buscarPorId(idContrato)
                 .orElseThrow(() -> new DatosInvalidosException("No existe el contrato con ID: " + idContrato));
 
         contrato.cancelar();
         contratoDAO.actualizarEstado(idContrato, EstadoContrato.CANCELADO);
 
-        vehiculoDAO.buscarPorId(contrato.getVehiculo().getPlaca()).ifPresent(v -> {
-            v.marcarDisponible();
-            vehiculoDAO.actualizar(v);
-        });
+        Vehiculo vehiculo = buscarVehiculoEnFlota(contrato.getVehiculo().getPlaca());
+        vehiculo.marcarDisponible();
+        vehiculoService.actualizar(vehiculo);
     }
 
     public List<ContratoAlquiler> listarContratos() {
-        return contratoDAO.listarTodos();
+        return contratoService.listarTodos();
     }
 
     public List<ContratoAlquiler> listarContratosPorEstado(EstadoContrato estado) {
@@ -263,7 +264,7 @@ public class RentaVehiculoFacade {
     }
 
     public List<ContratoAlquiler> listarContratosPorCliente(int idCliente) {
-        return contratoDAO.listarPorCliente(idCliente);
+        return contratoService.listarPorCliente(idCliente);
     }
 
     public List<ContratoAlquiler> listarContratosPorVehiculo(String placa) {
@@ -274,11 +275,12 @@ public class RentaVehiculoFacade {
     }
 
     public Optional<ContratoAlquiler> buscarContratoPorId(int idContrato) {
-        return contratoDAO.buscarPorId(idContrato);
+        return contratoService.buscarPorId(idContrato);
     }
 
     public List<Vehiculo> listarVehiculosDisponibles(LocalDate inicio, LocalDate fin) {
-        return vehiculoDAO.listarDisponiblesEntre(inicio, fin);
+        asegurarFlotaSincronizada();
+        return vehiculoService.listarDisponiblesEntre(inicio, fin);
     }
 
     public List<CoberturaSeguro> listarCatalogoCoberturas() {
@@ -286,7 +288,25 @@ public class RentaVehiculoFacade {
     }
 
     public List<Pago> listarPagosPorContrato(int idContrato) {
-        return pagoDAO.listarPorContrato(idContrato);
+        return pagoService.listarPorContrato(idContrato);
+    }
+
+    private void asegurarFlotaSincronizada() {
+        if (vehiculoService.listarFlota().isEmpty()) {
+            vehiculoService.sincronizarFlota();
+        }
+    }
+
+    private Vehiculo buscarVehiculoEnFlota(String placa) {
+        if (placa == null || placa.isBlank()) {
+            throw new DatosInvalidosException("La placa del vehículo es obligatoria.");
+        }
+        asegurarFlotaSincronizada();
+        String placaNormalizada = placa.trim().toUpperCase();
+        return vehiculoService.listarFlota().stream()
+                .filter(v -> v.getPlaca().equals(placaNormalizada))
+                .findFirst()
+                .orElseThrow(() -> new DatosInvalidosException("No existe el vehículo con placa: " + placa));
     }
 
     private Cliente asegurarClientePersistido(Cliente cliente) {
@@ -296,23 +316,26 @@ public class RentaVehiculoFacade {
         if (cliente.getIdCliente() > 0) {
             return cliente;
         }
-        return clienteDAO.buscarPorDni(cliente.getDni())
-                .orElseGet(() -> clienteDAO.guardar(cliente));
+        return clienteService.buscarPorDni(cliente.getDni())
+                .orElseGet(() -> clienteService.registrar(cliente));
     }
 
     private void validarYAsegurarConductores(ContratoAlquiler contrato) {
-        LocalDate fechaReferencia = contrato.getFechaFin() != null ? contrato.getFechaFin() : LocalDate.now();
+        LocalDate fechaFin = contrato.getFechaFin();
         for (Conductor conductor : contrato.getConductores()) {
-            if (conductor.getFechaVencimientoLicencia() != null && !conductor.licenciaVigente(fechaReferencia)) {
+            // Valida licencia mediante el patrón Adapter (RENIEC + vigencia local)
+            validacionLicenciaService.validarConductor(conductor);
+
+            if (fechaFin != null && !conductor.licenciaVigente(fechaFin)) {
                 throw new LicenciaInvalidaException(conductor.getNroLicencia(),
-                        "Vence antes de la finalización del alquiler (" + conductor.getFechaVencimientoLicencia() + ").");
+                        "vence antes de la finalización del alquiler (" + conductor.getFechaVencimientoLicencia() + ")");
             }
             if (conductor.getIdConductor() <= 0) {
-                Optional<Conductor> existente = conductorDAO.buscarPorDni(conductor.getDni());
+                Optional<Conductor> existente = conductorService.buscarPorDni(conductor.getDni());
                 if (existente.isPresent()) {
                     conductor.setIdConductor(existente.get().getIdConductor());
                 } else {
-                    conductorDAO.guardar(conductor);
+                    conductorService.registrar(conductor);
                 }
             }
         }
@@ -342,11 +365,11 @@ public class RentaVehiculoFacade {
         return resultado;
     }
 
-    public TarifaService getTarifaService() {
-        return tarifaService;
-    }
-
-    public MantenimientoService getMantenimientoService() {
-        return mantenimientoService;
+    private void revertirRegistroAlquiler(ContratoAlquiler contratoGuardado, Vehiculo vehiculo) {
+        if (contratoGuardado.getIdContrato() > 0) {
+            contratoDAO.eliminar(contratoGuardado.getIdContrato());
+        }
+        vehiculo.marcarDisponible();
+        vehiculoService.actualizar(vehiculo);
     }
 }

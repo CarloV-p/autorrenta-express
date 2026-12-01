@@ -12,22 +12,19 @@ import pe.edu.utp.autorenta.domain.enums.TipoCobro;
 import pe.edu.utp.autorenta.domain.exception.DatosInvalidosException;
 import pe.edu.utp.autorenta.domain.model.CoberturaSeguro;
 import pe.edu.utp.autorenta.domain.model.ContratoAlquiler;
+import pe.edu.utp.autorenta.domain.model.ContratoCorporativo;
 import pe.edu.utp.autorenta.domain.model.Cotizacion;
 import pe.edu.utp.autorenta.domain.model.Pago;
 import pe.edu.utp.autorenta.domain.model.Vehiculo;
+import pe.edu.utp.autorenta.patrones.creacional.builder.ContratoCorporativoBuilder;
 
 // Patrón GRASP: Controlador (Recibe los eventos de la vista Swing para cotizaciones y contratos)
-// Principios SOLID: SRP (separa la vista de la lógica de negocio) y DIP
+// Principios SOLID: SRP (separa la vista de la lógica de negocio) y DIP (inyección exclusiva por constructor)
 // Autor: Chamorro Casani Oscar Gonzalo
 public class AlquilerController {
 
     private final RentaVehiculoFacade rentaFacade;
     private final TarifaService tarifaService;
-
-    public AlquilerController() {
-        this.rentaFacade = new RentaVehiculoFacade();
-        this.tarifaService = this.rentaFacade.getTarifaService();
-    }
 
     public AlquilerController(RentaVehiculoFacade rentaFacade, TarifaService tarifaService) {
         if (rentaFacade == null || tarifaService == null) {
@@ -59,6 +56,11 @@ public class AlquilerController {
         return rentaFacade.registrarAlquilerSimple(
                 dniCliente, placa, fechaInicio, fechaFin, tipoCobro,
                 dnisConductores, tiposCobertura, metodoPago);
+    }
+
+    public ContratoCorporativo registrarAlquilerCorporativo(ContratoCorporativoBuilder builder,
+                                                            MetodoPago metodoPago) {
+        return rentaFacade.registrarAlquilerCorporativo(builder, metodoPago);
     }
 
     public ContratoAlquiler finalizarAlquiler(int idContrato, double kilometrajeDevolucion) {
@@ -97,19 +99,15 @@ public class AlquilerController {
         return rentaFacade.buscarContratoPorId(idContrato);
     }
 
+    public List<Vehiculo> listarVehiculosDisponibles(LocalDate fechaInicio, LocalDate fechaFin) {
+        return rentaFacade.listarVehiculosDisponibles(fechaInicio, fechaFin);
+    }
+
     public List<CoberturaSeguro> listarCoberturasDisponibles() {
         return rentaFacade.listarCatalogoCoberturas();
     }
 
     public List<Pago> listarPagosDeContrato(int idContrato) {
         return rentaFacade.listarPagosPorContrato(idContrato);
-    }
-
-    public RentaVehiculoFacade getRentaFacade() {
-        return rentaFacade;
-    }
-
-    public TarifaService getTarifaService() {
-        return tarifaService;
     }
 }
