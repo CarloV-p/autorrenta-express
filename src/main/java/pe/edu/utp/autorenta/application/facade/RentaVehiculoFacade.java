@@ -116,6 +116,12 @@ public class RentaVehiculoFacade {
 
         // 4. Calcular monto final aplicando Strategy + Decorator
         contrato.setKilometrajeInicial(vehiculoFlota.getKilometraje());
+        
+        // Asegura un límite de kilometraje pactado por defecto cuando se cobra POR_DIA (evita kmPactado = 0)
+        if (contrato.getTipoCobro() == TipoCobro.POR_DIA && contrato.getKilometrajePactado() <= 0) {
+            contrato.setKilometrajePactado(150.0 * contrato.getDiasAlquiler());
+        }
+        
         tarifaService.calcularMontoContrato(contrato);
 
         // 5. Reservar en Singleton (GestorCentralFlota) y guardar contrato + estado ALQUILADO en BD
